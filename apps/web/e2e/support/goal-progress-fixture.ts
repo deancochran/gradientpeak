@@ -445,11 +445,16 @@ export async function createGoalProgressFixture(input: {
       if (
         goalProgress.result.status === "unsupported" ||
         goalProgress.result.current?.value !== 285 ||
+        goalProgress.result.current.freshness !== "fresh" ||
         goalProgress.result.target.targetValue !== 300 ||
-        goalProgress.result.metrics.remainingGap !== 15
+        goalProgress.result.metrics.remainingGap !== 15 ||
+        goalProgress.publication?.status !== "available" ||
+        thresholdOverview.publication.status !== "available" ||
+        thresholdOverview.current.thresholds.bike.status !== "available" ||
+        thresholdOverview.current.thresholds.bike.freshness !== "fresh"
       )
         throw new Error(
-          "The canonical qualified effort did not produce the expected 285 W progress.",
+          "The canonical qualified effort did not produce fresh expected 285 W progress.",
         );
       const history = thresholdOverview.history.items;
       const sourceActivities = history[0]?.sourceActivities;

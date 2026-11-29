@@ -85,6 +85,9 @@ test("Home and Plan expose observed threshold-goal progress from canonical athle
           ).toBeVisible();
           await expect(workspace.getByText("Unavailable", { exact: true })).toHaveCount(0);
           await expect(
+            workspace.getByText(/Threshold evidence is (?:stale|unavailable)\./),
+          ).toHaveCount(0);
+          await expect(
             workspace.getByRole("img", {
               name: /Threshold history\. Current: 285 W\. Target: 300 W\. Remaining gap: 15 W\./,
             }),
