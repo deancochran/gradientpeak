@@ -146,8 +146,8 @@ function Switcher({
                         to="/organizations/$organizationId/athletes/$athleteId"
                         params={{ organizationId, athleteId: athlete.profileId }}
                         search={{
-                          rosterCursor: rosterSearch.cursor,
-                          rosterSearch: rosterSearch.q,
+                          ...(rosterSearch.cursor ? { rosterCursor: rosterSearch.cursor } : {}),
+                          ...(rosterSearch.q ? { rosterSearch: rosterSearch.q } : {}),
                         }}
                         onClick={() => setOpen(false)}
                         aria-current={athlete.profileId === athleteId ? "page" : undefined}
