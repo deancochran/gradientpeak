@@ -169,6 +169,44 @@ test("an independent athlete creates a goal and plan, schedules it, and retains 
         scale: "css",
       });
 
+      const [persistedGoal, ownedTrainingPlans, ownedPlannedSessions, applications] =
+        await Promise.all([
+          goalsFixture.getGoal(goalId),
+          e2eDatabase.db
+            .select({ id: trainingPlans.id })
+            .from(trainingPlans)
+            .where(eq(trainingPlans.profile_id, athlete.profileId)),
+          e2eDatabase.db
+            .select({ id: plannedSessions.id })
+            .from(plannedSessions)
+            .where(eq(plannedSessions.profile_id, athlete.profileId)),
+          e2eDatabase.db
+            .select({ id: trainingPlanApplications.id })
+            .from(trainingPlanApplications)
+            .where(eq(trainingPlanApplications.profile_id, athlete.profileId)),
+        ]);
+      expect(persistedGoal).toEqual(originalGoal);
+      expect(ownedTrainingPlans).toEqual([]);
+      expect(ownedPlannedSessions).toEqual([]);
+      expect(applications).toEqual([]);
+
+      await athletePage.goto("/");
+      await expect(
+        athletePage.getByRole("heading", { name: "Training path", exact: true }),
+      ).toBeVisible();
+      const upcomingSchedule = athletePage.getByTestId("home-upcoming-schedule");
+      await expect(upcomingSchedule).toBeVisible();
+      await expect(
+        upcomingSchedule.getByText("No upcoming sessions scheduled.", { exact: true }),
+      ).toBeVisible();
+      await expect(upcomingSchedule.locator('a[href^="/plan?date="]')).toHaveCount(0);
+      await expectNoHorizontalOverflow(athletePage);
+      await athletePage.screenshot({
+        path: testInfo.outputPath(`independent-athlete-no-plan-home-${viewport.width}.png`),
+        scale: "css",
+        fullPage: true,
+      });
+
       const plans = new TrainingPlansPage(athletePage);
       await plans.openLibrary();
       await plans.startCreate();
