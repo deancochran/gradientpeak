@@ -179,7 +179,49 @@ test("a confirmed scenario applies one selected occurrence and retries a lost ac
   const [sessions, plans] = await fixture.snapshot();
   const selected = sessions.find((session) => session.id === fixture.sessionId);
   const otherOccurrence = sessions.find((session) => session.id !== fixture.sessionId);
+  const copiedPlan = plans.find((plan) => plan.id === selected?.activity_plan_id);
+  const originalOtherOccurrence = before[0].find((session) => session.id !== fixture.sessionId);
+  if (!selected) throw new Error("Selected session is missing after scenario apply.");
+  if (!otherOccurrence || !originalOtherOccurrence)
+    throw new Error("Other scenario occurrence is missing before or after scenario apply.");
   expect(selected?.activity_plan_id).not.toBe(fixture.activityPlanId);
   expect(otherOccurrence?.activity_plan_id).toBe(fixture.activityPlanId);
+  expect(originalOtherOccurrence.activity_plan_id).toBe(fixture.activityPlanId);
+  expect(copiedPlan).toMatchObject({
+    content_visibility: "private",
+    is_system_template: false,
+    profile_id: athleteActor.profileId,
+  });
+  if (!copiedPlan) throw new Error("Selected session does not reference its copied activity plan.");
+  expect(
+    plans.filter((plan) => !before[1].some((beforePlan) => beforePlan.id === plan.id)),
+  ).toHaveLength(1);
+  expect(otherOccurrence).toEqual(originalOtherOccurrence);
   expect(plans).toHaveLength(before[1].length + 1);
+
+  await athletePage.getByRole("link", { name: "Back to day" }).click();
+  await expect(athletePage).toHaveURL((url) => url.pathname === `/calendar/day/${fixture.date}`);
+  const selectedCalendarCard = athletePage
+    .getByTestId(`planned-activity-card-${fixture.sessionId}`)
+    .getByRole("link", { name: `Open planned activity ${copiedPlan?.name}` });
+  await expect(selectedCalendarCard).toBeVisible();
+  await athletePage.screenshot({
+    path: testInfo.outputPath("session-scenario-returned-calendar.png"),
+  });
+
+  await selectedCalendarCard.click();
+  await expect(athletePage).toHaveURL(
+    `/calendar/events/${fixture.sessionId}?resourceType=planned_session&month=${fixture.date.slice(0, 7)}&view=month`,
+  );
+  await expect(athletePage.getByRole("heading", { name: copiedPlan.name })).toBeVisible();
+  await expect(athletePage.getByText("Planned duration", { exact: true })).toBeVisible();
+  const sessionFlow = athletePage.getByTestId("activity-plan-session-flow");
+  await expect(sessionFlow.getByRole("heading", { name: "Step 1", exact: true })).toBeVisible();
+  await expect(sessionFlow.getByText("Tempo", { exact: true })).toBeVisible();
+  await expect(sessionFlow.getByText("1200 sec · 75% FTP", { exact: true })).toBeVisible();
+  await athletePage.screenshot({
+    path: testInfo.outputPath("session-scenario-reopened-selected.png"),
+  });
+  await athletePage.getByRole("link", { name: "Back to day" }).click();
+  await expect(athletePage).toHaveURL((url) => url.pathname === `/calendar/day/${fixture.date}`);
 });
