@@ -100,7 +100,12 @@ function AthletesLanding() {
       >
         Administrative roster (administrator access required)
       </Link>
-      <AssignedAthleteDirectory organizationId={organizationId} page={result} search={q ?? null} />
+      <AssignedAthleteDirectory
+        organizationId={organizationId}
+        page={result}
+        cursor={cursor ?? null}
+        search={q ?? null}
+      />
     </div>
   );
 }

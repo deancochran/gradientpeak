@@ -22,6 +22,7 @@ export function AthleteWorkspaceSwitcher(props: {
   athleteId: string;
   selectedAthlete: Athlete | null;
   initialPage: Page;
+  rosterSearch?: { cursor?: string; q?: string };
 }) {
   // Also protects callers that do not key the route's component themselves.
   return <Switcher key={`${props.organizationId}:${props.athleteId}`} {...props} />;
@@ -31,11 +32,13 @@ function Switcher({
   athleteId,
   selectedAthlete,
   initialPage,
+  rosterSearch = {},
 }: {
   organizationId: string;
   athleteId: string;
   selectedAthlete: Athlete | null;
   initialPage: Page;
+  rosterSearch?: { cursor?: string; q?: string };
 }) {
   const load = useServerFn(loadAssignedCoachAthletes);
   const version = useRef(0);
@@ -142,6 +145,10 @@ function Switcher({
                       <Link
                         to="/organizations/$organizationId/athletes/$athleteId"
                         params={{ organizationId, athleteId: athlete.profileId }}
+                        search={{
+                          rosterCursor: rosterSearch.cursor,
+                          rosterSearch: rosterSearch.q,
+                        }}
                         onClick={() => setOpen(false)}
                         aria-current={athlete.profileId === athleteId ? "page" : undefined}
                         className="block rounded border border-transparent bg-card px-3 py-3 text-foreground hover:border-border hover:bg-muted hover:text-foreground focus-visible:border-primary focus-visible:bg-muted focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background aria-[current=page]:border-primary aria-[current=page]:bg-muted aria-[current=page]:text-foreground"
