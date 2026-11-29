@@ -28,7 +28,7 @@ interface TrainingPlanDetailHeaderActionsSectionProps {
     linkedActivities: number;
     microcycles: number;
     plannedTime: string;
-    plannedLoad: number;
+    plannedLoad: number | null;
     sessions: number;
   };
   plan: TrainingPlanDetailHeaderPlan;
@@ -178,7 +178,11 @@ export function TrainingPlanDetailHeaderActionsSection({
             <SummaryMetricCard label="Linked activities" value={`${overview.linkedActivities}`} />
             <SummaryMetricCard
               label="Planned Load"
-              value={markEstimated(`${overview.plannedLoad}`) ?? "0"}
+              value={
+                overview.plannedLoad === null
+                  ? "—"
+                  : (markEstimated(`${overview.plannedLoad}`) ?? "—")
+              }
             />
             <SummaryMetricCard label="Planned time" value={overview.plannedTime} />
           </View>

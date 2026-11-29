@@ -36,13 +36,17 @@ import { useReliableMutation } from "@/lib/hooks/useReliableMutation";
 import { useTrainingPlanSnapshot } from "@/lib/hooks/useTrainingPlanSnapshot";
 import { useAppNavigate } from "@/lib/navigation/useAppNavigate";
 import { refreshScheduleViews } from "@/lib/scheduling/refreshScheduleViews";
+import {
+  summarizeTrainingPlanSessions,
+  type TrainingPlanSummarySession,
+} from "@/lib/training-plan-summary";
 
 type StructureSessionRow = {
   key: string;
   title: string;
   activityPlanId: string | null;
   dayOffset: number;
-};
+} & TrainingPlanSummarySession;
 
 type ActivityPlanListItem = ActivityPlanSummary;
 
@@ -80,13 +84,6 @@ const weekDayLabels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 function readNumber(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
-}
-
-function readFiniteNumber(value: unknown): number {
-  if (typeof value === "number" && Number.isFinite(value)) {
-    return value;
-  }
-  return 0;
 }
 
 function hasIntervals(structure: unknown): boolean {
@@ -168,6 +165,10 @@ function extractSessionRows(structure: unknown): StructureSessionRow[] {
         title,
         activityPlanId: session.activity_plan_id,
         dayOffset: session.offset_days,
+        demand: {
+          targetDurationMinutes: session.demand.target_duration_minutes,
+          targetCommonLoad: session.demand.target_common_load,
+        },
       };
     })
     .sort((a, b) => a.dayOffset - b.dayOffset);
@@ -506,34 +507,16 @@ export default function TrainingPlanOverview() {
     [structureSessionRows],
   );
 
-  const weeklyLoadSummary = useMemo(
+  const linkedActivityPlanMetricsById = useMemo(
     () =>
-      groupedStructureSessions.map((microcycle) => {
-        let hasUnavailableLoad = false;
-        const weeklyLoad = microcycle.days.reduce((weekTotal, day) => {
-          const dayTotal = day.sessions.reduce((sessionTotal, session) => {
-            if (!session.activityPlanId) {
-              return sessionTotal;
-            }
-
-            const linkedPlan = linkedActivityPlanById.get(session.activityPlanId);
-            const load = getActivityPlanQuantitySummary(linkedPlan).commonLoad;
-            if (load === null) {
-              hasUnavailableLoad = true;
-              return sessionTotal;
-            }
-            return sessionTotal + load;
-          }, 0);
-
-          return weekTotal + dayTotal;
-        }, 0);
-
-        return {
-          microcycle: microcycle.microcycle,
-          weeklyLoad: hasUnavailableLoad ? null : weeklyLoad,
-        };
-      }),
-    [groupedStructureSessions, linkedActivityPlanById],
+      new Map(
+        linkedActivityPlanItems.map((item) => [item.id, getActivityPlanQuantitySummary(item)]),
+      ),
+    [linkedActivityPlanItems],
+  );
+  const trainingPlanSummary = useMemo(
+    () => summarizeTrainingPlanSessions(structureSessionRows, linkedActivityPlanMetricsById),
+    [linkedActivityPlanMetricsById, structureSessionRows],
   );
 
   const uniqueLinkedActivityPlans = useMemo(
@@ -559,7 +542,7 @@ export default function TrainingPlanOverview() {
       uniqueLinkedActivityPlans.map((linkedPlan) => ({
         ...linkedPlan,
         estimatedDurationMinutes: Math.round(
-          readFiniteNumber(getActivityPlanQuantitySummary(linkedPlan).durationSeconds) / 60,
+          (getActivityPlanQuantitySummary(linkedPlan).durationSeconds ?? 0) / 60,
         ),
         usageCount: activityUsageCountById.get(linkedPlan.id) ?? 0,
         stepCount: countSteps(linkedPlan.structure),
@@ -567,31 +550,8 @@ export default function TrainingPlanOverview() {
       })),
     [activityUsageCountById, uniqueLinkedActivityPlans],
   );
-  const totalPlannedLoad = useMemo(
-    () =>
-      weeklyLoadSummary.some((week) => week.weeklyLoad === null)
-        ? null
-        : weeklyLoadSummary.reduce((sum, week) => sum + (week.weeklyLoad ?? 0), 0),
-    [weeklyLoadSummary],
-  );
-  const totalPlannedMinutes = useMemo(
-    () =>
-      structureSessionRows.reduce((sum, session) => {
-        if (!session.activityPlanId) {
-          return sum;
-        }
-
-        return (
-          sum +
-          readFiniteNumber(
-            getActivityPlanQuantitySummary(linkedActivityPlanById.get(session.activityPlanId))
-              .durationSeconds,
-          ) /
-            60
-        );
-      }, 0),
-    [linkedActivityPlanById, structureSessionRows],
-  );
+  const totalPlannedLoad = trainingPlanSummary.total.commonLoad;
+  const totalPlannedMinutes = trainingPlanSummary.total.durationMinutes;
   const planStructureRecord =
     plan?.structure && typeof plan.structure === "object"
       ? (plan.structure as Record<string, unknown>)
@@ -652,19 +612,12 @@ export default function TrainingPlanOverview() {
     () => new Map(selectedMicrocycleActivityCards.map((planItem) => [planItem.id, planItem])),
     [selectedMicrocycleActivityCards],
   );
-  const selectedMicrocycleMinutes = useMemo(
-    () =>
-      selectedMicrocycleActivityCards.reduce(
-        (sum, planItem) => sum + Math.max(0, planItem.estimatedDurationMinutes || 0),
-        0,
-      ),
-    [selectedMicrocycleActivityCards],
+  const selectedMicrocycleSummary = useMemo(
+    () => trainingPlanSummary.microcycles.find((week) => week.microcycle === activeMicrocycle),
+    [activeMicrocycle, trainingPlanSummary.microcycles],
   );
-  const selectedMicrocycleLoad = useMemo(
-    () =>
-      weeklyLoadSummary.find((week) => week.microcycle === activeMicrocycle)?.weeklyLoad ?? null,
-    [activeMicrocycle, weeklyLoadSummary],
-  );
+  const selectedMicrocycleMinutes = selectedMicrocycleSummary?.durationMinutes ?? null;
+  const selectedMicrocycleLoad = selectedMicrocycleSummary?.commonLoad ?? null;
 
   const focusContext = useMemo(() => {
     if (normalizedNextStepIntent === TPV_NEXT_STEP_INTENTS.REFINE && isOwnedByUser) {
@@ -839,17 +792,16 @@ export default function TrainingPlanOverview() {
                 });
               }
             }}
-            {...(totalPlannedLoad === null
-              ? {}
-              : {
-                  overview: {
-                    linkedActivities: linkedActivityCards.length,
-                    microcycles: groupedStructureSessions.length || 0,
-                    plannedTime: markEstimated(formatMinutesLabel(totalPlannedMinutes)) ?? "0 min",
-                    plannedLoad: Math.round(totalPlannedLoad),
-                    sessions: structureSessionRows.length,
-                  },
-                })}
+            overview={{
+              linkedActivities: linkedActivityCards.length,
+              microcycles: groupedStructureSessions.length || 0,
+              plannedTime:
+                totalPlannedMinutes === null
+                  ? "—"
+                  : (markEstimated(formatMinutesLabel(totalPlannedMinutes)) ?? "—"),
+              plannedLoad: totalPlannedLoad === null ? null : Math.round(totalPlannedLoad),
+              sessions: structureSessionRows.length,
+            }}
             plan={plan}
           />
 
@@ -918,7 +870,9 @@ export default function TrainingPlanOverview() {
                   <SummaryMetricCard
                     label="Planned time"
                     value={
-                      markEstimated(formatMinutesLabel(selectedMicrocycleMinutes * 60)) ?? "0 min"
+                      selectedMicrocycleMinutes === null
+                        ? "—"
+                        : (markEstimated(formatMinutesLabel(selectedMicrocycleMinutes)) ?? "—")
                     }
                   />
                 </View>

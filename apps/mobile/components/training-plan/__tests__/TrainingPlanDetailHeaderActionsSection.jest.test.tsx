@@ -107,6 +107,32 @@ describe("TrainingPlanDetailHeaderActionsSection", () => {
     expect(screen.getByText("3")).toBeTruthy();
   });
 
+  it("keeps known overview metrics visible when planned load is unavailable", async () => {
+    await renderNative(
+      <TrainingPlanDetailHeaderActionsSection
+        handleToggleLike={jest.fn()}
+        handleShare={jest.fn()}
+        commentCount={0}
+        isLiked={false}
+        likesCount={0}
+        onCommentsPress={jest.fn()}
+        overview={{
+          linkedActivities: 1,
+          microcycles: 2,
+          plannedLoad: null,
+          plannedTime: "~45 min",
+          sessions: 2,
+        }}
+        plan={{ name: "Owned Plan", created_at: "2026-01-01T00:00:00.000Z" }}
+      />,
+    );
+
+    expect(screen.getByText("Plan overview")).toBeTruthy();
+    expect(screen.getByText("~45 min")).toBeTruthy();
+    expect(screen.getByText("—")).toBeTruthy();
+    expect(screen.getAllByText("2")).toHaveLength(2);
+  });
+
   it("disables the like control until an in-flight toggle settles", async () => {
     let resolveToggle: (() => void) | undefined;
     const handleToggleLike = jest.fn(

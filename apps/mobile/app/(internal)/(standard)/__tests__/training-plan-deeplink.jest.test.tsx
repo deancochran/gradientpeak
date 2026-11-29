@@ -547,6 +547,10 @@ const getAllByTypeOrEmpty = (type: string) => {
 const hasTextContaining = (text: string) =>
   getAllByTypeOrEmpty("Text").some((node) => getNodeText(node.props.children).includes(text));
 
+const countTextContaining = (text: string) =>
+  getAllByTypeOrEmpty("Text").filter((node) => getNodeText(node.props.children).includes(text))
+    .length;
+
 const findTouchableByText = (text: string) => {
   const node = getAllByTypeOrEmpty("TouchableOpacity").find((candidate) => {
     if (typeof candidate.props.onPress !== "function") {
@@ -841,6 +845,323 @@ describe("TrainingPlanOverview deep-link routing", () => {
     expect(hasTextContaining("8 weeks")).toBe(true);
     expect(hasTextContaining("Open Calendar")).toBe(false);
     expect(hasTextContaining("Route-backed activities")).toBe(false);
+  });
+
+  it("sums every scheduled session occurrence in the week and plan summaries", async () => {
+    const activityId = "11111111-1111-4111-8111-111111111111";
+    mockLinkedPlans = [
+      createActivityPlanSummary({
+        id: activityId,
+        metrics: [
+          {
+            key: "distance",
+            label: "Distance",
+            status: "unavailable",
+            value: null,
+            unit: "meters",
+            reason: "not_prescribed",
+            provenance: null,
+          },
+          {
+            key: "elapsed_duration",
+            label: "Duration",
+            status: "available",
+            value: 1_800,
+            unit: "seconds",
+            reason: null,
+            provenance: "authored",
+          },
+          {
+            key: "common_load",
+            label: "Load",
+            status: "available",
+            value: 20,
+            unit: "score",
+            reason: null,
+            provenance: "estimated",
+          },
+          {
+            key: "objective_intensity",
+            label: "Intensity",
+            status: "unavailable",
+            value: null,
+            unit: "ratio",
+            reason: "not_prescribed",
+            provenance: null,
+          },
+        ],
+      }),
+    ];
+    mockSnapshotState.plan = {
+      id: "plan-repeated-session-summary",
+      name: "Repeated session summary",
+      profile_id: "test-profile-id",
+      created_at: "2026-01-01T00:00:00.000Z",
+      structure_hash: "fixture-structure-hash",
+      structure: {
+        version: 1,
+        activity_category: ["run"],
+        plan_preferences: {
+          weekly_session_count: 2,
+          target_weekly_duration_minutes: 60,
+          maximum_session_duration_minutes: 90,
+          preferred_weekdays: [],
+          rest_days: [],
+          progression_style: "balanced",
+          recovery_priority: "balanced",
+        },
+        sessions: [
+          {
+            id: "22222222-2222-4222-8222-222222222222",
+            offset_days: 0,
+            activity_plan_id: activityId,
+            demand: {
+              activity_category: "run",
+              training_intent: "aerobic_base",
+              target_duration_minutes: 30,
+              target_common_load: 20,
+              importance: "normal",
+            },
+          },
+          {
+            id: "33333333-3333-4333-8333-333333333333",
+            offset_days: 2,
+            activity_plan_id: activityId,
+            demand: {
+              activity_category: "run",
+              training_intent: "aerobic_base",
+              target_duration_minutes: 30,
+              target_common_load: 20,
+              importance: "normal",
+            },
+          },
+        ],
+      },
+    };
+    mockLocalSearchParams.id = "plan-repeated-session-summary";
+
+    await renderPlan();
+
+    expect(countTextContaining("~1h")).toBe(2);
+    expect(countTextContaining("~40")).toBe(2);
+    expect(hasTextContaining("~30 min")).toBe(false);
+    expect(hasTextContaining("~20")).toBe(false);
+  });
+
+  it("uses an unlinked session's authored demand in the displayed week and plan summaries", async () => {
+    mockSnapshotState.plan = {
+      id: "plan-unlinked-session-summary",
+      name: "Unlinked session summary",
+      profile_id: "test-profile-id",
+      created_at: "2026-01-01T00:00:00.000Z",
+      structure_hash: "fixture-structure-hash",
+      structure: {
+        version: 1,
+        activity_category: ["run"],
+        plan_preferences: {
+          weekly_session_count: 1,
+          target_weekly_duration_minutes: 45,
+          maximum_session_duration_minutes: 90,
+          preferred_weekdays: [],
+          rest_days: [],
+          progression_style: "balanced",
+          recovery_priority: "balanced",
+        },
+        sessions: [
+          {
+            id: "22222222-2222-4222-8222-222222222222",
+            offset_days: 0,
+            activity_plan_id: null,
+            demand: {
+              activity_category: "run",
+              training_intent: "aerobic_base",
+              target_duration_minutes: 45,
+              target_common_load: 42,
+              importance: "normal",
+            },
+          },
+        ],
+      },
+    };
+    mockLocalSearchParams.id = "plan-unlinked-session-summary";
+
+    await renderPlan();
+
+    expect(countTextContaining("~45 min")).toBe(2);
+    expect(countTextContaining("~42")).toBe(2);
+  });
+
+  it("renders unavailable unlinked session metrics as unknown instead of zero", async () => {
+    mockSnapshotState.plan = {
+      id: "plan-unavailable-session-summary",
+      name: "Unavailable session summary",
+      profile_id: "test-profile-id",
+      created_at: "2026-01-01T00:00:00.000Z",
+      structure_hash: "fixture-structure-hash",
+      structure: {
+        version: 1,
+        activity_category: ["run"],
+        plan_preferences: {
+          weekly_session_count: 1,
+          target_weekly_duration_minutes: 45,
+          maximum_session_duration_minutes: 90,
+          preferred_weekdays: [],
+          rest_days: [],
+          progression_style: "balanced",
+          recovery_priority: "balanced",
+        },
+        sessions: [
+          {
+            id: "22222222-2222-4222-8222-222222222222",
+            offset_days: 0,
+            activity_plan_id: null,
+            demand: {
+              activity_category: "run",
+              training_intent: "aerobic_base",
+              target_duration_minutes: null,
+              target_common_load: null,
+              importance: "normal",
+            },
+          },
+        ],
+      },
+    };
+    mockLocalSearchParams.id = "plan-unavailable-session-summary";
+
+    await renderPlan();
+
+    expect(countTextContaining("—")).toBe(4);
+    expect(hasTextContaining("~0 min")).toBe(false);
+  });
+
+  it("keeps authored duration visible while an independently unavailable load renders unknown", async () => {
+    const activityId = "11111111-1111-4111-8111-111111111111";
+    mockLinkedPlans = [
+      createActivityPlanSummary({
+        id: activityId,
+        metrics: [
+          {
+            key: "distance",
+            label: "Distance",
+            status: "unavailable",
+            value: null,
+            unit: "meters",
+            reason: "not_prescribed",
+            provenance: null,
+          },
+          {
+            key: "elapsed_duration",
+            label: "Duration",
+            status: "available",
+            value: 1_800,
+            unit: "seconds",
+            reason: null,
+            provenance: "authored",
+          },
+          {
+            key: "common_load",
+            label: "Load",
+            status: "unavailable",
+            value: null,
+            unit: "score",
+            reason: "no_load_data",
+            provenance: null,
+          },
+          {
+            key: "objective_intensity",
+            label: "Intensity",
+            status: "unavailable",
+            value: null,
+            unit: "ratio",
+            reason: "not_prescribed",
+            provenance: null,
+          },
+        ],
+      }),
+    ];
+    mockSnapshotState.plan = {
+      id: "plan-independent-summary",
+      name: "Independent summary",
+      profile_id: "test-profile-id",
+      created_at: "2026-01-01T00:00:00.000Z",
+      structure_hash: "fixture-structure-hash",
+      structure: {
+        version: 1,
+        activity_category: ["run"],
+        plan_preferences: {
+          weekly_session_count: 1,
+          target_weekly_duration_minutes: 45,
+          maximum_session_duration_minutes: 90,
+          preferred_weekdays: [],
+          rest_days: [],
+          progression_style: "balanced",
+          recovery_priority: "balanced",
+        },
+        sessions: [
+          {
+            id: "22222222-2222-4222-8222-222222222222",
+            offset_days: 0,
+            activity_plan_id: activityId,
+            demand: {
+              activity_category: "run",
+              training_intent: "aerobic_base",
+              target_duration_minutes: 45,
+              target_common_load: null,
+              importance: "normal",
+            },
+          },
+        ],
+      },
+    };
+    mockLocalSearchParams.id = "plan-independent-summary";
+
+    await renderPlan();
+
+    expect(countTextContaining("~45 min")).toBe(2);
+    expect(countTextContaining("—")).toBe(2);
+  });
+
+  it("renders explicit authored zero duration and load without hiding either metric", async () => {
+    mockSnapshotState.plan = {
+      id: "plan-zero-summary",
+      name: "Zero summary",
+      profile_id: "test-profile-id",
+      created_at: "2026-01-01T00:00:00.000Z",
+      structure_hash: "fixture-structure-hash",
+      structure: {
+        version: 1,
+        activity_category: ["run"],
+        plan_preferences: {
+          weekly_session_count: 1,
+          target_weekly_duration_minutes: 0,
+          maximum_session_duration_minutes: 90,
+          preferred_weekdays: [],
+          rest_days: [],
+          progression_style: "balanced",
+          recovery_priority: "balanced",
+        },
+        sessions: [
+          {
+            id: "22222222-2222-4222-8222-222222222222",
+            offset_days: 0,
+            activity_plan_id: null,
+            demand: {
+              activity_category: "run",
+              training_intent: "aerobic_base",
+              target_duration_minutes: 0,
+              target_common_load: 0,
+              importance: "normal",
+            },
+          },
+        ],
+      },
+    };
+    mockLocalSearchParams.id = "plan-zero-summary";
+
+    await renderPlan();
+
+    expect(hasTextContaining("~0 min")).toBe(true);
+    expect(hasTextContaining("~0")).toBe(true);
   });
 
   it("shows one clear schedule anchor mode instead of start plus target dates", async () => {
