@@ -161,6 +161,50 @@ describe("messages recipient GET form", () => {
     ).toBeUndefined();
   });
 
+  it("canonicalizes only bounded roster context on an athlete workspace return", () => {
+    const route = Route as unknown as {
+      validateSearch: (search: Record<string, unknown>) => { returnTo?: string };
+    };
+    const path =
+      "/organizations/11111111-1111-1111-1111-111111111111/athletes/22222222-2222-2222-2222-222222222222";
+    expect(
+      route.validateSearch({
+        returnTo: `${path}?rosterSearch=Avery%20%F0%9F%9A%B4&rosterCursor=33333333-3333-4333-8333-333333333333`,
+      }).returnTo,
+    ).toBe(
+      `${path}?rosterSearch=Avery+%F0%9F%9A%B4&rosterCursor=33333333-3333-4333-8333-333333333333`,
+    );
+    expect(route.validateSearch({ returnTo: `${path}?rosterSearch=Avery` }).returnTo).toBe(
+      `${path}?rosterSearch=Avery`,
+    );
+    expect(
+      route.validateSearch({
+        returnTo: `${path}?rosterCursor=33333333-3333-4333-8333-333333333333`,
+      }).returnTo,
+    ).toBe(`${path}?rosterCursor=33333333-3333-4333-8333-333333333333`);
+  });
+
+  it("rejects malformed or non-canonical coach workspace return targets", () => {
+    const route = Route as unknown as {
+      validateSearch: (search: Record<string, unknown>) => { returnTo?: string };
+    };
+    const path =
+      "/organizations/11111111-1111-1111-1111-111111111111/athletes/22222222-2222-2222-2222-222222222222";
+    for (const returnTo of [
+      `${path}?rosterSearch=&rosterCursor=bad`,
+      `${path}?rosterSearch=${"a".repeat(121)}`,
+      `${path}?rosterSearch=A&rosterSearch=B`,
+      `${path}?unexpected=1`,
+      `${path}#fragment`,
+      `${path}/../22222222-2222-2222-2222-222222222222`,
+      `${path}%2F..%2F22222222-2222-2222-2222-222222222222`,
+      `//untrusted.example${path}`,
+      `https://untrusted.example${path}`,
+      `${path}\\?rosterSearch=A`,
+    ])
+      expect(route.validateSearch({ returnTo }).returnTo).toBeUndefined();
+  });
+
   it("retains validated athlete context when compose is closed to the inbox", () => {
     mocks.routeSearch.returnTo =
       "/organizations/11111111-1111-1111-1111-111111111111/athletes/22222222-2222-2222-2222-222222222222";

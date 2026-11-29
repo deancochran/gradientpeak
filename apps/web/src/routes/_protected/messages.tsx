@@ -28,6 +28,7 @@ import { useAuth } from "../../components/providers/auth-provider";
 import { RouteFlashToast, type RouteFlashType } from "../../components/route-flash-toast";
 import { api } from "../../lib/api/client";
 import { loadRouteQuery } from "../../lib/api/route-loading";
+import { parseRosterWorkspaceContext } from "../../lib/coaching/activity-plan-preparation-context";
 import { contractEpochFormInputProps } from "../../lib/contract-epoch";
 import { sendMessageAction } from "../../lib/messaging/server-actions";
 
@@ -52,7 +53,38 @@ const coachAthleteWorkspacePath =
  * context.  Do not turn this into a general redirect parameter.
  */
 function parseCoachWorkspaceReturn(value: unknown) {
-  return typeof value === "string" && coachAthleteWorkspacePath.test(value) ? value : undefined;
+  if (typeof value !== "string" || value.includes("\\") || value.includes("#")) return undefined;
+  const rawPathname = value.split(/[?#]/, 1)[0];
+  if (!rawPathname || !coachAthleteWorkspacePath.test(rawPathname)) return undefined;
+  let url: URL;
+  try {
+    url = new URL(value, "https://gradientpeak.invalid");
+  } catch {
+    return undefined;
+  }
+  if (
+    url.origin !== "https://gradientpeak.invalid" ||
+    !value.startsWith("/") ||
+    !coachAthleteWorkspacePath.test(url.pathname)
+  )
+    return undefined;
+  const entries = [...url.searchParams.entries()];
+  if (
+    entries.some(([key]) => key !== "rosterSearch" && key !== "rosterCursor") ||
+    new Set(entries.map(([key]) => key)).size !== entries.length
+  )
+    return undefined;
+  const context = parseRosterWorkspaceContext(Object.fromEntries(entries));
+  if (
+    (url.searchParams.has("rosterSearch") && !context.rosterSearch) ||
+    (url.searchParams.has("rosterCursor") && !context.rosterCursor)
+  )
+    return undefined;
+  const search = new URLSearchParams({
+    ...(context.rosterSearch ? { rosterSearch: context.rosterSearch } : {}),
+    ...(context.rosterCursor ? { rosterCursor: context.rosterCursor } : {}),
+  });
+  return `${url.pathname}${search.size > 0 ? `?${search.toString()}` : ""}`;
 }
 
 function parseComposeRecipients(value: unknown): ComposeRecipient[] {

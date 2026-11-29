@@ -21,7 +21,13 @@ export type AthleteWorkspaceSearch = {
   calendarStartDate?: string;
   organizationId?: string;
   planningDate?: string;
+  rosterCursor?: string;
+  rosterSearch?: string;
   returnTo?: (typeof returnToValues)[number];
+};
+export type RosterWorkspaceContext = {
+  rosterCursor?: string;
+  rosterSearch?: string;
 };
 
 function isRealDate(value: string) {
@@ -90,6 +96,23 @@ export function parseAthleteWorkspaceSearch(
   return {
     ...(calendarStartDate ? { calendarStartDate } : {}),
     ...(preparation ?? {}),
+    ...parseRosterWorkspaceContext(search),
+  };
+}
+
+export function parseRosterWorkspaceContext(
+  search: Record<string, unknown>,
+): RosterWorkspaceContext {
+  const rosterSearch =
+    typeof search.rosterSearch === "string"
+      ? search.rosterSearch.trim().length > 0 && search.rosterSearch.trim().length <= 120
+        ? search.rosterSearch.trim()
+        : undefined
+      : undefined;
+  const rosterCursor = uuid.safeParse(search.rosterCursor);
+  return {
+    ...(rosterSearch ? { rosterSearch } : {}),
+    ...(rosterCursor.success ? { rosterCursor: rosterCursor.data } : {}),
   };
 }
 

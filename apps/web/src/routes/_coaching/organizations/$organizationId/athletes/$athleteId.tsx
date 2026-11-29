@@ -123,6 +123,18 @@ function AthleteWorkspacePage() {
   const { actorProfileId } = Route.useRouteContext();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const workspacePath = `/organizations/${organizationId}/athletes/${athleteId}`;
+  const rosterSearch = {
+    cursor: workspaceSearch.rosterCursor,
+    q: workspaceSearch.rosterSearch,
+  };
+  const workspaceReturnTo = `${workspacePath}${
+    workspaceSearch.rosterCursor || workspaceSearch.rosterSearch
+      ? `?${new URLSearchParams({
+          ...(workspaceSearch.rosterCursor ? { rosterCursor: workspaceSearch.rosterCursor } : {}),
+          ...(workspaceSearch.rosterSearch ? { rosterSearch: workspaceSearch.rosterSearch } : {}),
+        }).toString()}`
+      : ""
+  }`;
   // Router intent preloads retain the previously presented route while the
   // destination loader is pending. Never leave that prior athlete's data on
   // screen after the address has changed to a different athlete or organization.
@@ -146,7 +158,7 @@ function AthleteWorkspacePage() {
         <Link
           to="/organizations/$organizationId/athletes"
           params={{ organizationId }}
-          search={{ q: undefined, cursor: undefined }}
+          search={rosterSearch}
         >
           All assigned athletes
         </Link>
@@ -156,6 +168,7 @@ function AthleteWorkspacePage() {
         athleteId={athleteId}
         organizationId={organizationId}
         initialPage={directory}
+        rosterSearch={rosterSearch}
         selectedAthlete={identity}
       />
       {identity ? (
@@ -176,7 +189,7 @@ function AthleteWorkspacePage() {
               conversationId: undefined,
               flash: undefined,
               flashType: undefined,
-              returnTo: workspacePath,
+              returnTo: workspaceReturnTo,
             }}
           >
             Message athlete

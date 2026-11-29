@@ -27,10 +27,12 @@ type Page = { items: Athlete[]; nextCursor: string | null; hasMore: boolean };
 export function AssignedAthleteDirectory({
   organizationId,
   page,
+  cursor,
   search,
 }: {
   organizationId: string;
   page: Page;
+  cursor?: string | null;
   search: string | null;
 }) {
   const navigate = useNavigate();
@@ -84,6 +86,10 @@ export function AssignedAthleteDirectory({
                   <Link
                     to="/organizations/$organizationId/athletes/$athleteId"
                     params={{ organizationId, athleteId: athlete.profileId }}
+                    search={{
+                      rosterCursor: cursor ?? undefined,
+                      rosterSearch: search ?? undefined,
+                    }}
                     className="block rounded-md border border-border px-4 py-3 hover:border-primary hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary"
                   >
                     <IdentitySummary

@@ -44,4 +44,19 @@ describe("activity plan preparation URL context", () => {
       }),
     ).toEqual({ calendarStartDate: "2026-11-22" });
   });
+
+  it("retains only bounded roster context for an athlete workspace return", () => {
+    expect(
+      parseAthleteWorkspaceSearch({
+        rosterCursor: valid.athleteId,
+        rosterSearch: "  Avery  ",
+      }),
+    ).toEqual({ rosterCursor: valid.athleteId, rosterSearch: "Avery" });
+    expect(
+      parseAthleteWorkspaceSearch({
+        rosterCursor: "not-a-uuid",
+        rosterSearch: " ",
+      }),
+    ).toEqual({});
+  });
 });
