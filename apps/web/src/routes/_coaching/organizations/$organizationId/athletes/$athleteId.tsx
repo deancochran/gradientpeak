@@ -124,8 +124,8 @@ function AthleteWorkspacePage() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const workspacePath = `/organizations/${organizationId}/athletes/${athleteId}`;
   const rosterSearch = {
-    cursor: workspaceSearch.rosterCursor,
-    q: workspaceSearch.rosterSearch,
+    ...(workspaceSearch.rosterCursor ? { cursor: workspaceSearch.rosterCursor } : {}),
+    ...(workspaceSearch.rosterSearch ? { q: workspaceSearch.rosterSearch } : {}),
   };
   const workspaceReturnTo = `${workspacePath}${
     workspaceSearch.rosterCursor || workspaceSearch.rosterSearch
