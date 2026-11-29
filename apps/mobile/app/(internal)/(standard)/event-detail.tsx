@@ -9,6 +9,7 @@ import {
 } from "@repo/ui/components/form";
 import { Text } from "@repo/ui/components/text";
 import { flushPendingFormDrafts, useZodForm } from "@repo/ui/hooks";
+import { getPlannedSessionComparisonRows } from "@repo/ui/lib/planned-session-comparison-presentation";
 import { useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { randomUUID } from "expo-crypto";
@@ -64,17 +65,6 @@ const actualDetailsSchema = z.object({
 const plannedSessionRescheduleSchema = z.object({
   planningDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a valid date."),
 });
-
-function formatComparisonDuration(value: number | null) {
-  if (value === null) return "Unknown";
-  const minutes = Math.round(value / 60);
-  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
-}
-
-function formatComparisonDistance(value: number | null) {
-  if (value === null) return "Unknown";
-  return value >= 1000 ? `${(value / 1000).toFixed(1)} km` : `${Math.round(value)} m`;
-}
 
 function isRecurringEvent(
   event:
@@ -923,25 +913,11 @@ export default function EventDetailScreen() {
             </Text>
             <EventStatusPill label={session.lifecycle.status} />
             <View className="gap-1 border-t border-border pt-3" testID="planned-session-comparison">
-              <Text className="text-sm text-muted-foreground">
-                Planned duration:{" "}
-                {formatComparisonDuration(session.comparison?.planned.durationSeconds ?? null)}
-              </Text>
-              {session.comparison?.actual.state === "observed" ||
-              session.comparison?.actual.state === "unknown" ? (
-                <>
-                  <Text className="text-sm text-muted-foreground">
-                    Actual duration:{" "}
-                    {formatComparisonDuration(session.comparison.actual.durationSeconds)}
-                  </Text>
-                  <Text className="text-sm text-muted-foreground">
-                    Actual distance:{" "}
-                    {formatComparisonDistance(session.comparison.actual.distanceMeters)}
-                  </Text>
-                </>
-              ) : session.comparison?.actual.state === "not_performed" ? (
-                <Text className="text-sm text-muted-foreground">Actual: Not performed</Text>
-              ) : null}
+              {getPlannedSessionComparisonRows(session.comparison).map((row) => (
+                <Text className="text-sm text-muted-foreground" key={row.label}>
+                  {row.label}: {row.value}
+                </Text>
+              ))}
             </View>
           </View>
           {linkedActivityId ? (

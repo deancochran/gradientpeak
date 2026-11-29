@@ -22,6 +22,7 @@ import {
 import { Form, FormNumberField, FormTextareaField } from "@repo/ui/components/form";
 import { RadioGroup, RadioGroupItem } from "@repo/ui/components/radio-group";
 import { flushPendingFormDrafts, useZodForm } from "@repo/ui/hooks";
+import { getPlannedSessionComparisonRows } from "@repo/ui/lib/planned-session-comparison-presentation";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { ArrowLeft, Pencil, Trash2 } from "lucide-react";
@@ -47,17 +48,6 @@ import {
   isValidMonthKey,
 } from "../../../../../lib/planning";
 import { deleteCalendarEventAction } from "../../../../../lib/planning/server-actions";
-
-function formatComparisonDuration(value: number | null) {
-  if (value === null) return "Unknown";
-  const minutes = Math.round(value / 60);
-  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
-}
-
-function formatComparisonDistance(value: number | null) {
-  if (value === null) return "Unknown";
-  return value >= 1000 ? `${(value / 1000).toFixed(1)} km` : `${Math.round(value)} m`;
-}
 
 const actualDetailsSchema = z.object({
   distanceMeters: z.number().finite().nonnegative().nullable(),
@@ -488,34 +478,9 @@ function EventDetailPage() {
                 </div>
                 <div className="grid gap-3 sm:grid-cols-3">
                   <DetailRow compact label="Planning date" value={plannedSession.planningDate} />
-                  <DetailRow
-                    compact
-                    label="Planned duration"
-                    value={formatComparisonDuration(
-                      plannedSession.comparison?.planned.durationSeconds ?? null,
-                    )}
-                  />
-                  {plannedSession.comparison?.actual.state === "observed" ||
-                  plannedSession.comparison?.actual.state === "unknown" ? (
-                    <>
-                      <DetailRow
-                        compact
-                        label="Actual duration"
-                        value={formatComparisonDuration(
-                          plannedSession.comparison.actual.durationSeconds,
-                        )}
-                      />
-                      <DetailRow
-                        compact
-                        label="Actual distance"
-                        value={formatComparisonDistance(
-                          plannedSession.comparison.actual.distanceMeters,
-                        )}
-                      />
-                    </>
-                  ) : plannedSession.comparison?.actual.state === "not_performed" ? (
-                    <DetailRow compact label="Actual" value="Not performed" />
-                  ) : null}
+                  {getPlannedSessionComparisonRows(plannedSession.comparison).map((row) => (
+                    <DetailRow compact key={row.label} label={row.label} value={row.value} />
+                  ))}
                   {completedActivityId ? (
                     <DetailRow
                       compact
