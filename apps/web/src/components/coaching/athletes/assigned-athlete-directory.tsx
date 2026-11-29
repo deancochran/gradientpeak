@@ -87,8 +87,8 @@ export function AssignedAthleteDirectory({
                     to="/organizations/$organizationId/athletes/$athleteId"
                     params={{ organizationId, athleteId: athlete.profileId }}
                     search={{
-                      rosterCursor: cursor ?? undefined,
-                      rosterSearch: search ?? undefined,
+                      ...(cursor ? { rosterCursor: cursor } : {}),
+                      ...(search ? { rosterSearch: search } : {}),
                     }}
                     className="block rounded-md border border-border px-4 py-3 hover:border-primary hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary"
                   >
