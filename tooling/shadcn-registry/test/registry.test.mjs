@@ -64,21 +64,20 @@ test("fetches and resolves registry items before exposing reviewed source", asyn
   assert.equal(result.files[0].path, "components/ui/button.tsx");
 });
 
-test("rejects unsafe registry effects and malformed source paths", async () => {
-  for (const tree of [
-    { ...safeTree, dependencies: ["unsafe-package"] },
-    { ...safeTree, cssVars: { light: { brand: "red" } } },
-    { ...safeTree, envVars: { TOKEN: "untrusted" } },
-  ]) {
-    await assert.rejects(
-      resolveForReview({
-        cwd: "/repo/packages/ui",
-        item: "@shadcn/button",
-        sdk: sdk(tree),
-      }),
-      /dependencies|CSS|environment/,
-    );
-  }
+test("reports registry effects without applying them", async () => {
+  const result = await resolveForReview({
+    cwd: "/repo/packages/ui",
+    item: "@shadcn/button",
+    sdk: sdk({
+      ...safeTree,
+      cssVars: { light: { brand: "red" } },
+      dependencies: ["unsafe-package"],
+      envVars: { TOKEN: "untrusted" },
+    }),
+  });
+  assert.deepEqual(result.effects.dependencies, ["unsafe-package"]);
+  assert.deepEqual(result.effects.envVars, { TOKEN: "untrusted" });
+  assert.deepEqual(result.effects.cssVars, { light: { brand: "red" } });
 
   const malformed = sdk();
   malformed.getRegistryItems = async () => [{}];
@@ -117,6 +116,25 @@ test("rejects unsafe registry effects and malformed source paths", async () => {
         ],
       }),
     /colliding/,
+  );
+});
+
+test("rejects unallowlisted transitive registry references before resolving", async () => {
+  const source = sdk();
+  source.getRegistryItems = async () => [
+    {
+      name: "button",
+      registryDependencies: ["https://example.test/registry.json"],
+      type: "registry:ui",
+    },
+  ];
+  source.resolveRegistryItems = async () => {
+    throw new Error("must not resolve");
+  };
+
+  await assert.rejects(
+    resolveForReview({ cwd: "/repo/packages/ui", item: "@shadcn/button", sdk: source }),
+    /Unsupported transitive/,
   );
 });
 
@@ -160,6 +178,28 @@ test("stages review sources idempotently and rejects collisions or symlinks", as
       files: validateResolvedTree(safeTree),
       stageRoot: path.join(linkedRoot, "source", "stage"),
     }),
+    /symlink/,
+  );
+
+  const manifestLink = path.join(directory, "manifest-link");
+  await mkdir(manifestLink);
+  await symlink(
+    path.join(directory, "manifest-target"),
+    path.join(manifestLink, ".shadcn-registry-manifest.json"),
+  );
+  await assert.rejects(
+    stageForReview({ files: validateResolvedTree(safeTree), stageRoot: manifestLink }),
+    /symlink/,
+  );
+
+  const leafLink = path.join(directory, "leaf-link");
+  await mkdir(path.join(leafLink, "components/ui"), { recursive: true });
+  await symlink(
+    path.join(directory, "leaf-target"),
+    path.join(leafLink, "components/ui/button.tsx"),
+  );
+  await assert.rejects(
+    stageForReview({ files: validateResolvedTree(safeTree), stageRoot: leafLink }),
     /symlink/,
   );
 });

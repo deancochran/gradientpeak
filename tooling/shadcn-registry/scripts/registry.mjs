@@ -20,6 +20,7 @@ try {
     console.log(
       JSON.stringify(
         {
+          effects: result.effects,
           files: result.files.map(({ content, ...file }) => ({
             ...file,
             bytes: Buffer.byteLength(content),
@@ -34,6 +35,7 @@ try {
   } else {
     const stageDirectory = await stageForReview({
       files: result.files,
+      effects: result.effects,
       stageRoot: path.join(
         repoRoot,
         "tooling/shadcn-registry/.staged",

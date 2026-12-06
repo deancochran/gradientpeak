@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
-import { lstat, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 const COMPONENT_NAME = /^[a-z0-9][a-z0-9-]*$/;
-const SAFE_FILE = /^[a-zA-Z0-9][a-zA-Z0-9._/-]*\.(?:[cm]?[jt]sx?|json)$/;
+const SAFE_FILE = /^[a-zA-Z0-9][a-zA-Z0-9.@_/-]*\.(?:[cm]?[jt]sx?|json)$/;
 const SAFE_TYPES = new Set([
   "registry:component",
   "registry:file",
@@ -40,36 +40,32 @@ export function validateRegistries(registries) {
   }
 }
 
-function hasUnsafeEffects(tree) {
-  return Boolean(
-    tree?.dependencies?.length ||
-      tree?.devDependencies?.length ||
-      tree?.envVars ||
-      tree?.css ||
-      tree?.cssVars ||
-      tree?.tailwind?.config ||
-      tree?.fonts?.length,
-  );
+function normalizeSourcePath(filePath) {
+  if (typeof filePath !== "string" || path.posix.isAbsolute(filePath)) {
+    throw new Error("Registry response contains an unsafe or unsupported source file.");
+  }
+
+  const normalized = path.posix.normalize(filePath);
+  if (
+    normalized === "." ||
+    normalized.startsWith("../") ||
+    normalized.includes("/../") ||
+    !SAFE_FILE.test(normalized)
+  ) {
+    throw new Error("Registry response contains an unsafe or unsupported source file.");
+  }
+
+  return normalized;
 }
 
 export function validateResolvedTree(tree) {
-  if (!tree || hasUnsafeEffects(tree)) {
-    throw new Error(
-      "Registry item requests dependencies, environment, CSS, Tailwind, fonts, or another unsupported change.",
-    );
-  }
-
-  if (!Array.isArray(tree.files) || tree.files.length === 0) {
+  if (!tree || !Array.isArray(tree.files) || tree.files.length === 0) {
     throw new Error("Registry item did not resolve to source files.");
   }
 
   const files = tree.files.map((file) => {
     if (
       !file ||
-      typeof file.path !== "string" ||
-      !SAFE_FILE.test(file.path) ||
-      file.path.includes("..") ||
-      path.posix.isAbsolute(file.path) ||
       file.target !== undefined ||
       !SAFE_TYPES.has(file.type) ||
       typeof file.content !== "string"
@@ -77,7 +73,7 @@ export function validateResolvedTree(tree) {
       throw new Error("Registry response contains an unsafe or unsupported source file.");
     }
 
-    return { content: file.content, path: file.path, type: file.type };
+    return { content: file.content, path: normalizeSourcePath(file.path), type: file.type };
   });
 
   if (new Set(files.map((file) => file.path)).size !== files.length) {
@@ -87,23 +83,87 @@ export function validateResolvedTree(tree) {
   return files.sort((a, b) => a.path.localeCompare(b.path));
 }
 
+export function summarizeEffects(tree) {
+  return {
+    css: tree?.css ?? null,
+    cssVars: tree?.cssVars ?? null,
+    dependencies: tree?.dependencies ?? [],
+    devDependencies: tree?.devDependencies ?? [],
+    envVars: tree?.envVars ?? null,
+    fonts: tree?.fonts?.map((font) => font.name) ?? [],
+    tailwind: tree?.tailwind?.config ?? null,
+  };
+}
+
+function assertAllowedRegistryReference(reference) {
+  if (typeof reference !== "string") {
+    throw new Error("Registry contains an invalid transitive dependency reference.");
+  }
+
+  if (/^@(shadcn|rnr-nativewind)\/[a-z0-9][a-z0-9-]*$/.test(reference)) return;
+
+  let url;
+  try {
+    url = new URL(reference);
+  } catch {
+    throw new Error(`Unsupported transitive registry reference: ${reference}`);
+  }
+
+  const native =
+    url.origin === "https://reactnativereusables.com" &&
+    /^\/r\/nativewind\/[a-z0-9][a-z0-9-]*\.json$/.test(url.pathname);
+  const shadcn =
+    url.origin === "https://ui.shadcn.com" &&
+    /^\/r\/(?:styles\/[a-z0-9-]+\/)?[a-z0-9][a-z0-9-]*\.json$/.test(url.pathname);
+  if ((!native && !shadcn) || url.search || url.hash || url.username || url.password) {
+    throw new Error(`Unsupported transitive registry reference: ${reference}`);
+  }
+}
+
+function validateFetchedItem(item) {
+  if (!item || typeof item.name !== "string" || typeof item.type !== "string") {
+    throw new Error("Registry returned a malformed item response.");
+  }
+  for (const dependency of item.registryDependencies ?? []) {
+    assertAllowedRegistryReference(dependency);
+  }
+}
+
+async function fetchValidatedTree({ sdk, config, item }) {
+  const pending = [item];
+  const visited = new Set();
+  const fetched = [];
+
+  while (pending.length) {
+    const current = pending.shift();
+    if (visited.has(current)) continue;
+    visited.add(current);
+    if (visited.size > 32) throw new Error("Registry dependency tree exceeds the review limit.");
+
+    assertAllowedRegistryReference(current);
+    const result = await sdk.getRegistryItems([current], { config, useCache: false });
+    if (!Array.isArray(result) || result.length !== 1) {
+      throw new Error("Registry returned a malformed item response.");
+    }
+    validateFetchedItem(result[0]);
+    fetched.push(result[0]);
+    pending.push(...(result[0].registryDependencies ?? []));
+  }
+
+  return fetched;
+}
+
 export async function resolveForReview({ sdk, cwd, item }) {
   const config = await sdk.getRegistriesConfig(cwd);
   validateRegistries(config.registries);
-
-  const fetched = await sdk.getRegistryItems([item], { config, useCache: false });
-  if (
-    !Array.isArray(fetched) ||
-    fetched.length !== 1 ||
-    !fetched[0] ||
-    typeof fetched[0].name !== "string" ||
-    typeof fetched[0].type !== "string"
-  ) {
-    throw new Error("Registry returned a malformed item response.");
-  }
-
+  const fetched = await fetchValidatedTree({ config, item, sdk });
   const resolved = await sdk.resolveRegistryItems([item], { config, useCache: false });
-  return { files: validateResolvedTree(resolved), fetched, resolved };
+  return {
+    effects: summarizeEffects(resolved),
+    files: validateResolvedTree(resolved),
+    fetched,
+    resolved,
+  };
 }
 
 async function assertNoSymlink(target) {
@@ -116,16 +176,18 @@ async function assertNoSymlink(target) {
   }
 }
 
-async function assertSafeAncestors(root, target) {
-  let current = root;
-  await assertNoSymlink(current);
-  for (const segment of path.relative(root, target).split(path.sep).filter(Boolean)) {
+async function assertNoSymlinks(target) {
+  const absolute = path.resolve(target);
+  const parsed = path.parse(absolute);
+  let current = parsed.root;
+  for (const segment of absolute.slice(parsed.root.length).split(path.sep).filter(Boolean)) {
     current = path.join(current, segment);
     await assertNoSymlink(current);
   }
 }
 
 async function readIfPresent(file) {
+  await assertNoSymlinks(file);
   try {
     return await readFile(file, "utf8");
   } catch (error) {
@@ -134,16 +196,16 @@ async function readIfPresent(file) {
   }
 }
 
-export async function stageForReview({ files, stageRoot }) {
+export async function stageForReview({ effects, files, stageRoot }) {
   const stageDirectory = path.resolve(stageRoot);
-  await assertSafeAncestors(path.dirname(stageDirectory), stageDirectory);
+  await assertNoSymlinks(stageDirectory);
 
   for (const file of files) {
     const target = path.resolve(stageDirectory, file.path);
     if (!target.startsWith(`${stageDirectory}${path.sep}`)) {
       throw new Error("Registry source escapes the staging directory.");
     }
-    await assertSafeAncestors(stageDirectory, path.dirname(target));
+    await assertNoSymlinks(path.dirname(target));
     const current = await readIfPresent(target);
     if (current !== undefined && current !== file.content) {
       throw new Error(
@@ -159,6 +221,7 @@ export async function stageForReview({ files, stageRoot }) {
         sha256: createHash("sha256").update(content).digest("hex"),
         type,
       })),
+      effects,
       purpose: "Review only. These sources are not installed into packages/ui.",
     },
     null,
@@ -171,9 +234,10 @@ export async function stageForReview({ files, stageRoot }) {
   }
 
   await mkdir(stageDirectory, { recursive: true });
-  const temporaryDirectory = `${stageDirectory}.tmp-${process.pid}`;
-  await rm(temporaryDirectory, { force: true, recursive: true });
-  await mkdir(temporaryDirectory, { recursive: true });
+  await assertNoSymlinks(stageDirectory);
+  const temporaryDirectory = await mkdtemp(
+    path.join(path.dirname(stageDirectory), ".shadcn-registry-review-"),
+  );
 
   try {
     for (const file of files) {
@@ -187,6 +251,7 @@ export async function stageForReview({ files, stageRoot }) {
       const from = path.join(temporaryDirectory, file);
       const to = path.join(stageDirectory, file);
       await mkdir(path.dirname(to), { recursive: true });
+      await assertNoSymlinks(to);
       if ((await readIfPresent(to)) === undefined) await rename(from, to);
     }
   } finally {

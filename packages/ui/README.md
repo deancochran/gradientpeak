@@ -25,9 +25,10 @@ Do not hand-edit synced registry files or generated theme outputs.
 ## Review upstream registry sources
 
 The registry helper uses the pinned `shadcn/registry` SDK to fetch and resolve either
-the shadcn web registry or React Native Reusables NativeWind registry. It does not run
-registry code, install packages, write environment variables, change CSS/Tailwind, or
-modify `packages/ui`.
+the shadcn web registry or React Native Reusables NativeWind registry. Inspect output
+reports package, environment, CSS, Tailwind, and font effects for review; it never
+runs registry code, installs packages, writes environment variables, changes
+CSS/Tailwind, or modifies `packages/ui`.
 
 ```bash
 pnpm registry:inspect -- web button
@@ -40,7 +41,9 @@ To save validated source files for human review, use:
 pnpm registry:stage -- web button
 ```
 
-Staging writes only to `tooling/shadcn-registry/.staged/`; it is **not** an install.
+Staging writes only source files plus the reviewed-effects manifest to
+`tooling/shadcn-registry/.staged/`; it is **not** an install. Integrate reviewed
+sources manually.
 Reviewed integrations must preserve the package's platform wrappers, registry mirrors,
 and generated theme workflow.
 
