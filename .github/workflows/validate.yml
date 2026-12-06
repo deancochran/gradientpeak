@@ -342,20 +342,88 @@ jobs:
       - name: Run mobile Jest tests
         run: pnpm --filter mobile test:jest
 
-  full-validation-suite:
-    name: Full Validation Suite
+  basic-checks:
+    name: Basic checks
     runs-on: ubuntu-latest
     needs:
       - changes
+      - docs-only
       - format-and-lint
       - typecheck
       - build
       - unit-and-integration
       - db-schema-parity
       - api-live-db
-    if: needs.changes.outputs.docs_only != 'true'
+      - mobile-component-and-jest
+    if: ${{ always() }}
 
     steps:
-      - name: Validation gate passed
+      - name: Verify validation outcomes
+        env:
+          API_LIVE_DB_RESULT: ${{ needs.api-live-db.result }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          DB_SCHEMA_PARITY_RESULT: ${{ needs.db-schema-parity.result }}
+          DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
+          DOCS_ONLY_RESULT: ${{ needs.docs-only.result }}
+          FORMAT_AND_LINT_RESULT: ${{ needs.format-and-lint.result }}
+          MOBILE_COMPONENT_AND_JEST_RESULT: ${{ needs.mobile-component-and-jest.result }}
+          MOBILE_RUNTIME_RELATED: ${{ needs.changes.outputs.mobile_runtime_related }}
+          TYPECHECK_RESULT: ${{ needs.typecheck.result }}
+          UNIT_AND_INTEGRATION_RESULT: ${{ needs.unit-and-integration.result }}
         run: |
-          printf 'All prerequisite validation jobs passed.\n'
+          set -euo pipefail
+
+          require_result() {
+            local name="$1"
+            local expected="$2"
+            local actual="$3"
+            if [[ "$actual" != "$expected" ]]; then
+              printf '%s must be %s, received %s.\n' "$name" "$expected" "${actual:-missing}" >&2
+              exit 1
+            fi
+          }
+
+          require_result "Changes" "success" "$CHANGES_RESULT"
+
+          if [[ "$DOCS_ONLY" == "true" ]]; then
+            require_result "Docs Only" "success" "$DOCS_ONLY_RESULT"
+            for result in \
+              "$FORMAT_AND_LINT_RESULT" \
+              "$TYPECHECK_RESULT" \
+              "$BUILD_RESULT" \
+              "$UNIT_AND_INTEGRATION_RESULT" \
+              "$DB_SCHEMA_PARITY_RESULT" \
+              "$API_LIVE_DB_RESULT" \
+              "$MOBILE_COMPONENT_AND_JEST_RESULT"; do
+              require_result "non-docs validation job" "skipped" "$result"
+            done
+            printf 'Accepted documented-only validation path.\n'
+            exit 0
+          fi
+
+          require_result "Docs Only" "skipped" "$DOCS_ONLY_RESULT"
+          require_result "Format And Lint" "success" "$FORMAT_AND_LINT_RESULT"
+          require_result "Typecheck" "success" "$TYPECHECK_RESULT"
+          require_result "Build" "success" "$BUILD_RESULT"
+          require_result "Unit And Integration" "success" "$UNIT_AND_INTEGRATION_RESULT"
+          require_result "DB Schema Parity" "success" "$DB_SCHEMA_PARITY_RESULT"
+          require_result "API Live DB Smoke" "success" "$API_LIVE_DB_RESULT"
+
+          if [[ "$MOBILE_RUNTIME_RELATED" == "true" ]]; then
+            require_result \
+              "Mobile Component And Jest" \
+              "success" \
+              "$MOBILE_COMPONENT_AND_JEST_RESULT"
+          elif [[ "$MOBILE_RUNTIME_RELATED" == "false" ]]; then
+            require_result \
+              "Mobile Component And Jest" \
+              "skipped" \
+              "$MOBILE_COMPONENT_AND_JEST_RESULT"
+          else
+            printf 'mobile_runtime_related must be true or false, received %s.\n' \
+              "${MOBILE_RUNTIME_RELATED:-missing}" >&2
+            exit 1
+          fi
+
+          printf 'All applicable validation jobs completed successfully.\n'
