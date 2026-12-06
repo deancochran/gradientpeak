@@ -159,7 +159,13 @@ export function RecordControlDock({
 
 function QuickActionChip({ label, onPress }: { label: string; onPress: () => void }) {
   return (
-    <Button variant="outline" size="sm" onPress={onPress} className="rounded-full">
+    <Button
+      variant="outline"
+      size="sm"
+      onPress={onPress}
+      className="rounded-full"
+      testId={`button-${label.toLowerCase().replaceAll(" ", "-")}`}
+    >
       <Text>{label}</Text>
     </Button>
   );
