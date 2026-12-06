@@ -35,6 +35,8 @@
     "watch": "turbo run watch",
     "knip": "POSTGRES_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres knip --dependencies",
     "knip:full": "POSTGRES_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres knip",
+    "registry:inspect": "pnpm --filter @repo/shadcn-registry inspect",
+    "registry:stage": "pnpm --filter @repo/shadcn-registry stage",
     "lint": "biome lint apps packages tooling .github README.md package.json pnpm-workspace.yaml turbo.json biome.json",
     "lint:fix": "biome lint --write apps packages tooling .github README.md package.json pnpm-workspace.yaml turbo.json biome.json",
     "format": "biome format --write apps packages tooling .github README.md package.json pnpm-workspace.yaml turbo.json biome.json",

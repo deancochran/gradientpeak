@@ -1,0 +1,14 @@
+{
+  "name": "@repo/shadcn-registry",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "inspect": "node ./scripts/registry.mjs inspect",
+    "stage": "node ./scripts/registry.mjs stage",
+    "test": "node --test ./test/**/*.test.mjs"
+  },
+  "dependencies": {
+    "shadcn": "4.24.1"
+  }
+}

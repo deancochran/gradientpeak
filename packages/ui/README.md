@@ -13,40 +13,38 @@ Keep shared primitives under `src/components/<name>/` and prefer this layout:
 
 ## Theme workflow
 
-Refresh the shadcn sources and generated theme outputs with:
+Refresh the shadcn theme inputs and generated theme outputs with:
 
 ```bash
-pnpm --filter @repo/ui sync:shadcn-theme
-pnpm --filter @repo/ui generate:theme
+pnpm --filter @repo/tailwindcss sync:shadcn-theme
+pnpm --filter @repo/tailwindcss generate:theme
 ```
 
 Do not hand-edit synced registry files or generated theme outputs.
 
+## Review upstream registry sources
+
+The registry helper uses the pinned `shadcn/registry` SDK to fetch and resolve either
+the shadcn web registry or React Native Reusables NativeWind registry. It does not run
+registry code, install packages, write environment variables, change CSS/Tailwind, or
+modify `packages/ui`.
+
+```bash
+pnpm registry:inspect -- web button
+pnpm registry:inspect -- native button
+```
+
+To save validated source files for human review, use:
+
+```bash
+pnpm registry:stage -- web button
+```
+
+Staging writes only to `tooling/shadcn-registry/.staged/`; it is **not** an install.
+Reviewed integrations must preserve the package's platform wrappers, registry mirrors,
+and generated theme workflow.
+
 ## Preview ownership
 
-Shared components live here, but app-owned preview entrypoints stay in the apps:
-
-```bash
-pnpm --filter web storybook
-pnpm --filter web build-storybook
-```
-
+Shared components live here, but app-owned preview entrypoints stay in the apps.
 Mobile previews should stay in `apps/mobile` routes and app-owned tooling.
-
-## Add upstream components
-
-From `packages/ui`:
-
-```bash
-pnpm add:shadcn button
-pnpm add:reusables select
-```
-
-The wrappers keep upstream registry mirrors under `src/registry/*` and stable package entrypoints under `src/components/*`.
-
-Useful flags still pass through:
-
-```bash
-pnpm add:shadcn button -- --overwrite
-pnpm add:reusables select -- --yes --overwrite
-```
