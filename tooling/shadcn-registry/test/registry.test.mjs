@@ -121,6 +121,48 @@ test("reports registry effects without applying them", async () => {
   );
 });
 
+test("reports transitive registry font metadata in the staged review manifest", async () => {
+  const font = {
+    family: "Inter",
+    import: "https://fonts.example.test/inter.css",
+    provider: "google",
+    variable: "--font-inter",
+  };
+  const source = {
+    getRegistriesConfig: async () => config,
+    getRegistryItems: async ([reference]) => {
+      if (reference === "@shadcn/button") {
+        return [
+          {
+            ...safeTree,
+            name: "button",
+            registryDependencies: ["@shadcn/inter"],
+            type: "registry:ui",
+          },
+        ];
+      }
+      if (reference === "@shadcn/inter") {
+        return [{ font, name: "inter", type: "registry:font" }];
+      }
+      throw new Error(`unexpected registry reference: ${reference}`);
+    },
+  };
+
+  const result = await resolveForReview({
+    cwd: "/repo/packages/ui",
+    item: "@shadcn/button",
+    sdk: source,
+  });
+  assert.deepEqual(result.effects.fonts, [{ item: "inter", value: font }]);
+
+  const stageRoot = await mkdtemp(path.join(os.tmpdir(), "shadcn-registry-font-"));
+  await stageForReview({ effects: result.effects, files: result.files, stageRoot });
+  const manifest = JSON.parse(
+    await readFile(path.join(stageRoot, ".shadcn-registry-manifest.json"), "utf8"),
+  );
+  assert.deepEqual(manifest.effects.fonts, [{ item: "inter", value: font }]);
+});
+
 test("rejects unallowlisted transitive registry references before another fetch", async () => {
   const source = sdk();
   source.getRegistryItems = async () => [

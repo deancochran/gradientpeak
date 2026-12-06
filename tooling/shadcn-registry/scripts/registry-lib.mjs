@@ -96,7 +96,7 @@ export function summarizeEffects(items) {
     dependencies: [...new Set(items.flatMap((item) => item.dependencies ?? []))],
     devDependencies: [...new Set(items.flatMap((item) => item.devDependencies ?? []))],
     envVars: entriesFor(items, "envVars"),
-    fonts: items.flatMap((item) => item.fonts?.map((font) => font.name) ?? []),
+    fonts: items.flatMap((item) => (item.font ? [{ item: item.name, value: item.font }] : [])),
     tailwind: items.flatMap((item) =>
       item.tailwind?.config ? [{ item: item.name, value: item.tailwind.config }] : [],
     ),
