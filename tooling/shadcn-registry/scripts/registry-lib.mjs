@@ -66,7 +66,7 @@ export function validateResolvedTree(tree) {
   const files = tree.files.map((file) => {
     if (
       !file ||
-      file.target !== undefined ||
+      (file.target !== undefined && file.target !== "") ||
       !SAFE_TYPES.has(file.type) ||
       typeof file.content !== "string"
     ) {
@@ -103,12 +103,9 @@ export function summarizeEffects(items) {
   };
 }
 
-function assertAllowedRegistryReference(reference) {
-  if (typeof reference !== "string") {
-    throw new Error("Registry contains an invalid transitive dependency reference.");
-  }
-
-  if (/^@(shadcn|rnr-nativewind)\/[a-z0-9][a-z0-9-]*$/.test(reference)) return;
+function registryNamespace(reference) {
+  const qualified = /^@(shadcn|rnr-nativewind)\/[a-z0-9][a-z0-9-]*$/.exec(reference);
+  if (qualified) return `@${qualified[1]}`;
 
   let url;
   try {
@@ -126,15 +123,36 @@ function assertAllowedRegistryReference(reference) {
   if ((!native && !shadcn) || url.search || url.hash || url.username || url.password) {
     throw new Error(`Unsupported transitive registry reference: ${reference}`);
   }
+
+  return native ? "@rnr-nativewind" : "@shadcn";
 }
 
-function validateFetchedItem(item) {
+function normalizeRegistryReference(reference, parentRegistry) {
+  if (typeof reference !== "string") {
+    throw new Error("Registry contains an invalid transitive dependency reference.");
+  }
+
+  if (COMPONENT_NAME.test(reference)) {
+    if (!parentRegistry) {
+      throw new Error(`Unsupported transitive registry reference: ${reference}`);
+    }
+    return `${parentRegistry}/${reference}`;
+  }
+
+  registryNamespace(reference);
+  return reference;
+}
+
+function validateFetchedItem(item, parentRegistry) {
   if (!item || typeof item.name !== "string" || typeof item.type !== "string") {
     throw new Error("Registry returned a malformed item response.");
   }
-  for (const dependency of item.registryDependencies ?? []) {
-    assertAllowedRegistryReference(dependency);
+  if (!Array.isArray(item.registryDependencies ?? [])) {
+    throw new Error("Registry returned a malformed item response.");
   }
+  return (item.registryDependencies ?? []).map((dependency) =>
+    normalizeRegistryReference(dependency, parentRegistry),
+  );
 }
 
 async function fetchValidatedTree({ sdk, config, item }) {
@@ -148,14 +166,14 @@ async function fetchValidatedTree({ sdk, config, item }) {
     visited.add(current);
     if (visited.size > 32) throw new Error("Registry dependency tree exceeds the review limit.");
 
-    assertAllowedRegistryReference(current);
+    const registry = registryNamespace(current);
     const result = await sdk.getRegistryItems([current], { config, useCache: false });
     if (!Array.isArray(result) || result.length !== 1) {
       throw new Error("Registry returned a malformed item response.");
     }
-    validateFetchedItem(result[0]);
+    const dependencies = validateFetchedItem(result[0], registry);
     fetched.push(result[0]);
-    pending.push(...(result[0].registryDependencies ?? []));
+    pending.push(...dependencies);
   }
 
   return fetched;

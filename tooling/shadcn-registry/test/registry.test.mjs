@@ -95,6 +95,19 @@ test("reports registry effects without applying them", async () => {
       }),
     /unsafe/,
   );
+  assert.deepEqual(
+    validateResolvedTree({
+      files: [
+        {
+          content: "x",
+          path: "components/ui/button.tsx",
+          target: "",
+          type: "registry:ui",
+        },
+      ],
+    }),
+    [{ content: "x", path: "components/ui/button.tsx", type: "registry:ui" }],
+  );
   assert.throws(
     () =>
       validateResolvedTree({
@@ -176,6 +189,78 @@ test("rejects unallowlisted transitive registry references before another fetch"
     resolveForReview({ cwd: "/repo/packages/ui", item: "@shadcn/button", sdk: source }),
     /Unsupported transitive/,
   );
+});
+
+test("qualifies bare dependencies within the referring registry namespace", async () => {
+  const webCalls = [];
+  const web = {
+    getRegistriesConfig: async () => config,
+    getRegistryItems: async ([reference]) => {
+      webCalls.push(reference);
+      if (reference === "@shadcn/alert-dialog") {
+        return [
+          {
+            ...safeTree,
+            name: "alert-dialog",
+            registryDependencies: ["button"],
+            type: "registry:ui",
+          },
+        ];
+      }
+      if (reference === "@shadcn/button") {
+        return [
+          {
+            files: [
+              {
+                ...safeTree.files[0],
+                path: "components/ui/transitive-web-button.tsx",
+              },
+            ],
+            name: "button",
+            type: "registry:ui",
+          },
+        ];
+      }
+      throw new Error(`unexpected registry reference: ${reference}`);
+    },
+  };
+  await resolveForReview({ cwd: "/repo/packages/ui", item: "@shadcn/alert-dialog", sdk: web });
+  assert.deepEqual(webCalls, ["@shadcn/alert-dialog", "@shadcn/button"]);
+
+  const nativeCalls = [];
+  const native = {
+    getRegistriesConfig: async () => config,
+    getRegistryItems: async ([reference]) => {
+      nativeCalls.push(reference);
+      if (reference === "@rnr-nativewind/dialog") {
+        return [
+          {
+            ...safeTree,
+            name: "dialog",
+            registryDependencies: ["button"],
+            type: "registry:ui",
+          },
+        ];
+      }
+      if (reference === "@rnr-nativewind/button") {
+        return [
+          {
+            files: [
+              {
+                ...safeTree.files[0],
+                path: "components/ui/transitive-native-button.tsx",
+              },
+            ],
+            name: "button",
+            type: "registry:ui",
+          },
+        ];
+      }
+      throw new Error(`unexpected registry reference: ${reference}`);
+    },
+  };
+  await resolveForReview({ cwd: "/repo/packages/ui", item: "@rnr-nativewind/dialog", sdk: native });
+  assert.deepEqual(nativeCalls, ["@rnr-nativewind/dialog", "@rnr-nativewind/button"]);
 });
 
 test("does not refetch mutable responses after validated traversal", async () => {
