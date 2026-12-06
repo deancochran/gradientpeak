@@ -197,6 +197,8 @@ jest.mock("react-native-reanimated", () => ({
   LayoutAnimationConfig: createHost("LayoutAnimationConfig"),
   LinearTransition: createAnimationBuilder(),
   interpolate: (_value: unknown, _input: unknown, output: [unknown, unknown]) => output[0],
+  runOnJS: (callback: (...args: unknown[]) => unknown) => callback,
+  useAnimatedReaction: jest.fn(),
   useAnimatedStyle: (callback: () => unknown) => callback(),
   useAnimatedScrollHandler: (handler: unknown) => handler,
   useDerivedValue: (callback: () => unknown) => ({

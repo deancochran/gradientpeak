@@ -110,6 +110,7 @@ jest.mock("expo-haptics", () => ({
 jest.mock("react-native-gesture-handler", () => ({
   __esModule: true,
   GestureHandlerRootView: createHost("GestureHandlerRootView"),
+  ScrollView: createHost("GestureHandlerScrollView"),
 }));
 
 jest.mock("react-native-maps", () => ({
