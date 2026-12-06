@@ -196,66 +196,90 @@ async function readIfPresent(file) {
   }
 }
 
+async function acquireStageLock(stageDirectory) {
+  const lockDirectory = `${stageDirectory}.lock`;
+  const parent = path.dirname(lockDirectory);
+  await assertNoSymlinks(parent);
+  await mkdir(parent, { recursive: true });
+  await assertNoSymlinks(parent);
+  try {
+    await mkdir(lockDirectory);
+  } catch (error) {
+    if (error?.code === "EEXIST") {
+      throw new Error(
+        `Staging is already in progress for ${stageDirectory}. Wait for it to finish; this tool never steals locks.`,
+      );
+    }
+    throw error;
+  }
+  return lockDirectory;
+}
+
 export async function stageForReview({ effects, files, stageRoot }) {
   const stageDirectory = path.resolve(stageRoot);
   await assertNoSymlinks(stageDirectory);
-
-  for (const file of files) {
-    const target = path.resolve(stageDirectory, file.path);
-    if (!target.startsWith(`${stageDirectory}${path.sep}`)) {
-      throw new Error("Registry source escapes the staging directory.");
-    }
-    await assertNoSymlinks(path.dirname(target));
-    const current = await readIfPresent(target);
-    if (current !== undefined && current !== file.content) {
-      throw new Error(
-        `Staging collision: ${path.relative(stageDirectory, target)} already differs.`,
-      );
-    }
-  }
-
-  const manifest = `${JSON.stringify(
-    {
-      files: files.map(({ content, path: filePath, type }) => ({
-        path: filePath,
-        sha256: createHash("sha256").update(content).digest("hex"),
-        type,
-      })),
-      effects,
-      purpose: "Review only. These sources are not installed into packages/ui.",
-    },
-    null,
-    2,
-  )}\n`;
-  const manifestPath = path.join(stageDirectory, ".shadcn-registry-manifest.json");
-  const currentManifest = await readIfPresent(manifestPath);
-  if (currentManifest !== undefined && currentManifest !== manifest) {
-    throw new Error("Staging collision: existing review manifest differs.");
-  }
-
-  await mkdir(stageDirectory, { recursive: true });
-  await assertNoSymlinks(stageDirectory);
-  const temporaryDirectory = await mkdtemp(
-    path.join(path.dirname(stageDirectory), ".shadcn-registry-review-"),
-  );
+  const lockDirectory = await acquireStageLock(stageDirectory);
 
   try {
     for (const file of files) {
-      const target = path.join(temporaryDirectory, file.path);
-      await mkdir(path.dirname(target), { recursive: true });
-      await writeFile(target, file.content);
+      const target = path.resolve(stageDirectory, file.path);
+      if (!target.startsWith(`${stageDirectory}${path.sep}`)) {
+        throw new Error("Registry source escapes the staging directory.");
+      }
+      await assertNoSymlinks(path.dirname(target));
+      const current = await readIfPresent(target);
+      if (current !== undefined && current !== file.content) {
+        throw new Error(
+          `Staging collision: ${path.relative(stageDirectory, target)} already differs.`,
+        );
+      }
     }
-    await writeFile(path.join(temporaryDirectory, ".shadcn-registry-manifest.json"), manifest);
 
-    for (const file of [...files.map((file) => file.path), ".shadcn-registry-manifest.json"]) {
-      const from = path.join(temporaryDirectory, file);
-      const to = path.join(stageDirectory, file);
-      await mkdir(path.dirname(to), { recursive: true });
-      await assertNoSymlinks(to);
-      if ((await readIfPresent(to)) === undefined) await rename(from, to);
+    const manifest = `${JSON.stringify(
+      {
+        files: files.map(({ content, path: filePath, type }) => ({
+          path: filePath,
+          sha256: createHash("sha256").update(content).digest("hex"),
+          type,
+        })),
+        effects,
+        purpose: "Review only. These sources are not installed into packages/ui.",
+      },
+      null,
+      2,
+    )}\n`;
+    const manifestPath = path.join(stageDirectory, ".shadcn-registry-manifest.json");
+    const currentManifest = await readIfPresent(manifestPath);
+    if (currentManifest !== undefined && currentManifest !== manifest) {
+      throw new Error("Staging collision: existing review manifest differs.");
+    }
+
+    await mkdir(stageDirectory, { recursive: true });
+    await assertNoSymlinks(stageDirectory);
+    const temporaryDirectory = await mkdtemp(
+      path.join(path.dirname(stageDirectory), ".shadcn-registry-review-"),
+    );
+
+    try {
+      for (const file of files) {
+        const target = path.join(temporaryDirectory, file.path);
+        await mkdir(path.dirname(target), { recursive: true });
+        await writeFile(target, file.content);
+      }
+      await writeFile(path.join(temporaryDirectory, ".shadcn-registry-manifest.json"), manifest);
+
+      for (const file of [...files.map((file) => file.path), ".shadcn-registry-manifest.json"]) {
+        const from = path.join(temporaryDirectory, file);
+        const to = path.join(stageDirectory, file);
+        await mkdir(path.dirname(to), { recursive: true });
+        await assertNoSymlinks(to);
+        if ((await readIfPresent(to)) === undefined) await rename(from, to);
+      }
+    } finally {
+      await rm(temporaryDirectory, { force: true, recursive: true });
     }
   } finally {
-    await rm(temporaryDirectory, { force: true, recursive: true });
+    await rm(lockDirectory, { force: true, recursive: true });
   }
 
   return stageDirectory;

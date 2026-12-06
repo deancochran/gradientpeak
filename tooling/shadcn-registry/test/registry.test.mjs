@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -202,4 +203,41 @@ test("stages review sources idempotently and rejects collisions or symlinks", as
     stageForReview({ files: validateResolvedTree(safeTree), stageRoot: leafLink }),
     /symlink/,
   );
+
+  const projectSource = path.join(directory, "packages/ui");
+  const stagedAlias = path.join(directory, "tooling/shadcn-registry/.staged");
+  await mkdir(projectSource, { recursive: true });
+  await mkdir(path.dirname(stagedAlias), { recursive: true });
+  await symlink(projectSource, stagedAlias);
+  await assert.rejects(
+    stageForReview({
+      files: validateResolvedTree(safeTree),
+      stageRoot: path.join(stagedAlias, "native/button"),
+    }),
+    /symlink/,
+  );
+});
+
+test("serializes conflicting stages so one complete manifest wins", async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "shadcn-registry-race-"));
+  const stageRoot = path.join(directory, "stage");
+  const first = validateResolvedTree({
+    files: [{ content: "first", path: "components/ui/button.tsx", type: "registry:ui" }],
+  });
+  const second = validateResolvedTree({
+    files: [{ content: "second", path: "components/ui/button.tsx", type: "registry:ui" }],
+  });
+  const results = await Promise.allSettled([
+    stageForReview({ effects: { dependencies: ["first"] }, files: first, stageRoot }),
+    stageForReview({ effects: { dependencies: ["second"] }, files: second, stageRoot }),
+  ]);
+
+  assert.equal(results.filter((result) => result.status === "fulfilled").length, 1);
+  assert.equal(results.filter((result) => result.status === "rejected").length, 1);
+
+  const manifest = JSON.parse(
+    await readFile(path.join(stageRoot, ".shadcn-registry-manifest.json"), "utf8"),
+  );
+  const file = await readFile(path.join(stageRoot, manifest.files[0].path), "utf8");
+  assert.equal(manifest.files[0].sha256, createHash("sha256").update(file).digest("hex"));
 });
