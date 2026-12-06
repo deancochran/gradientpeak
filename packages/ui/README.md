@@ -24,11 +24,17 @@ Do not hand-edit synced registry files or generated theme outputs.
 
 ## Review upstream registry sources
 
-The registry helper uses the pinned `shadcn/registry` SDK to fetch and resolve either
-the shadcn web registry or React Native Reusables NativeWind registry. Inspect output
-reports package, environment, CSS, Tailwind, and font effects for review; it never
-runs registry code, installs packages, writes environment variables, changes
-CSS/Tailwind, or modifies `packages/ui`.
+The registry helper uses the pinned `shadcn/registry` SDK to fetch registry items and
+performs its own validated dependency traversal before combining their source files.
+It intentionally does not call the SDK's recursive resolver: that resolver refetches
+mutable dependencies after preflight validation. Inspect output reports package,
+environment, CSS, Tailwind, and font effects for review; it never runs registry code,
+installs packages, writes environment variables, changes CSS/Tailwind, or modifies
+`packages/ui`.
+
+Configured registry names and dependency references are allowlisted before requests,
+but the SDK transport controls redirects. A registry response is therefore still
+untrusted review input, not a hard network-host isolation boundary.
 
 ```bash
 pnpm registry:inspect -- web button

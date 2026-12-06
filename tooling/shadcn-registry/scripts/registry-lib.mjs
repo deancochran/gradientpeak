@@ -83,15 +83,23 @@ export function validateResolvedTree(tree) {
   return files.sort((a, b) => a.path.localeCompare(b.path));
 }
 
-export function summarizeEffects(tree) {
+function entriesFor(items, key) {
+  return items.flatMap((item) =>
+    item[key] && Object.keys(item[key]).length ? [{ item: item.name, value: item[key] }] : [],
+  );
+}
+
+export function summarizeEffects(items) {
   return {
-    css: tree?.css ?? null,
-    cssVars: tree?.cssVars ?? null,
-    dependencies: tree?.dependencies ?? [],
-    devDependencies: tree?.devDependencies ?? [],
-    envVars: tree?.envVars ?? null,
-    fonts: tree?.fonts?.map((font) => font.name) ?? [],
-    tailwind: tree?.tailwind?.config ?? null,
+    css: entriesFor(items, "css"),
+    cssVars: entriesFor(items, "cssVars"),
+    dependencies: [...new Set(items.flatMap((item) => item.dependencies ?? []))],
+    devDependencies: [...new Set(items.flatMap((item) => item.devDependencies ?? []))],
+    envVars: entriesFor(items, "envVars"),
+    fonts: items.flatMap((item) => item.fonts?.map((font) => font.name) ?? []),
+    tailwind: items.flatMap((item) =>
+      item.tailwind?.config ? [{ item: item.name, value: item.tailwind.config }] : [],
+    ),
   };
 }
 
@@ -157,12 +165,10 @@ export async function resolveForReview({ sdk, cwd, item }) {
   const config = await sdk.getRegistriesConfig(cwd);
   validateRegistries(config.registries);
   const fetched = await fetchValidatedTree({ config, item, sdk });
-  const resolved = await sdk.resolveRegistryItems([item], { config, useCache: false });
   return {
-    effects: summarizeEffects(resolved),
-    files: validateResolvedTree(resolved),
+    effects: summarizeEffects(fetched),
+    files: validateResolvedTree({ files: fetched.flatMap((entry) => entry.files ?? []) }),
     fetched,
-    resolved,
   };
 }
 

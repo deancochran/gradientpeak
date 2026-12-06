@@ -30,8 +30,7 @@ const safeTree = {
 function sdk(tree = safeTree) {
   return {
     getRegistriesConfig: async () => config,
-    getRegistryItems: async () => [{ name: "button", type: "registry:ui" }],
-    resolveRegistryItems: async () => tree,
+    getRegistryItems: async () => [{ ...tree, name: "button", type: "registry:ui" }],
   };
 }
 
@@ -41,16 +40,16 @@ test("uses qualified official registry items for both supported platforms", () =
   assert.throws(() => parseRequest(["web", "../button"]));
 });
 
-test("fetches and resolves registry items before exposing reviewed source", async () => {
+test("fetches validated registry items before exposing reviewed source", async () => {
   const calls = [];
   const source = sdk();
   source.getRegistryItems = async (...args) => {
     calls.push(["get", ...args]);
     return [{ name: "button", type: "registry:ui" }];
   };
-  source.resolveRegistryItems = async (...args) => {
-    calls.push(["resolve", ...args]);
-    return safeTree;
+  source.getRegistryItems = async (...args) => {
+    calls.push(["get", ...args]);
+    return [{ ...safeTree, name: "button", type: "registry:ui" }];
   };
 
   const result = await resolveForReview({
@@ -60,7 +59,7 @@ test("fetches and resolves registry items before exposing reviewed source", asyn
   });
   assert.deepEqual(
     calls.map(([method]) => method),
-    ["get", "resolve"],
+    ["get"],
   );
   assert.equal(result.files[0].path, "components/ui/button.tsx");
 });
@@ -77,8 +76,10 @@ test("reports registry effects without applying them", async () => {
     }),
   });
   assert.deepEqual(result.effects.dependencies, ["unsafe-package"]);
-  assert.deepEqual(result.effects.envVars, { TOKEN: "untrusted" });
-  assert.deepEqual(result.effects.cssVars, { light: { brand: "red" } });
+  assert.deepEqual(result.effects.envVars, [{ item: "button", value: { TOKEN: "untrusted" } }]);
+  assert.deepEqual(result.effects.cssVars, [
+    { item: "button", value: { light: { brand: "red" } } },
+  ]);
 
   const malformed = sdk();
   malformed.getRegistryItems = async () => [{}];
@@ -120,7 +121,7 @@ test("reports registry effects without applying them", async () => {
   );
 });
 
-test("rejects unallowlisted transitive registry references before resolving", async () => {
+test("rejects unallowlisted transitive registry references before another fetch", async () => {
   const source = sdk();
   source.getRegistryItems = async () => [
     {
@@ -129,14 +130,52 @@ test("rejects unallowlisted transitive registry references before resolving", as
       type: "registry:ui",
     },
   ];
-  source.resolveRegistryItems = async () => {
-    throw new Error("must not resolve");
-  };
-
   await assert.rejects(
     resolveForReview({ cwd: "/repo/packages/ui", item: "@shadcn/button", sdk: source }),
     /Unsupported transitive/,
   );
+});
+
+test("does not refetch mutable responses after validated traversal", async () => {
+  const calls = [];
+  const source = {
+    getRegistriesConfig: async () => config,
+    getRegistryItems: async ([reference]) => {
+      calls.push(reference);
+      if (reference === "@shadcn/button") {
+        return [
+          {
+            files: safeTree.files,
+            name: "button",
+            registryDependencies: ["@rnr-nativewind/text"],
+            type: "registry:ui",
+          },
+        ];
+      }
+      if (reference === "@rnr-nativewind/text") {
+        return [
+          {
+            files: [
+              {
+                content: "export const Text = () => null;\n",
+                path: "components/ui/text.tsx",
+                type: "registry:ui",
+              },
+            ],
+            name: "text",
+            type: "registry:ui",
+          },
+        ];
+      }
+      throw new Error(`unexpected network request: ${reference}`);
+    },
+    resolveRegistryItems: async () => {
+      await source.getRegistryItems(["https://example.test/changed-after-preflight.json"]);
+    },
+  };
+
+  await resolveForReview({ cwd: "/repo/packages/ui", item: "@shadcn/button", sdk: source });
+  assert.deepEqual(calls, ["@shadcn/button", "@rnr-nativewind/text"]);
 });
 
 test("propagates registry network failures without staging anything", async () => {
