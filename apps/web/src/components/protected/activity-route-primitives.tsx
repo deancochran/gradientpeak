@@ -190,107 +190,107 @@ export function LikeToggleButton({
   );
 }
 
-export function ActivityListCard({ activity, onOpen }: { activity: any; onOpen: () => void }) {
+function ResourceListCardFrame({ children }: { children: ReactNode }) {
   return (
     <Card className="transition-colors hover:border-primary/30">
-      <CardContent className="space-y-4 p-4">
-        <div className="flex items-start gap-3">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xl">
-            {getActivityEmoji(activity.type)}
-          </div>
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-lg font-semibold text-foreground">{activity.name}</h3>
-              <Badge variant="secondary">{getActivityBadgeLabel(activity.type)}</Badge>
-            </div>
-            <p className="text-sm text-muted-foreground">{formatDateTime(activity.started_at)}</p>
-            {activity.notes ? (
-              <p className="line-clamp-2 text-sm text-muted-foreground">{activity.notes}</p>
-            ) : null}
-          </div>
-          <Button onClick={onOpen} type="button" variant="ghost">
-            Open
-          </Button>
-        </div>
-        <div className="grid gap-2 text-sm text-muted-foreground sm:grid-cols-2 xl:grid-cols-4">
-          <MetricPill label="Distance" value={formatDistance(activity.distance_meters)} />
-          <MetricPill label="Duration" value={formatDuration(activity.duration_seconds)} />
-          <MetricPill
-            label="TSS"
-            value={activity.derived?.tss != null ? `${Math.round(activity.derived.tss)}` : "-"}
-          />
-          <MetricPill
-            label="Avg power"
-            value={activity.avg_power != null ? `${Math.round(activity.avg_power)} W` : "-"}
-          />
-        </div>
-      </CardContent>
+      <CardContent className="space-y-4 p-4">{children}</CardContent>
     </Card>
+  );
+}
+
+export function ActivityListCard({ activity, onOpen }: { activity: any; onOpen: () => void }) {
+  return (
+    <ResourceListCardFrame>
+      <div className="flex items-start gap-3">
+        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xl">
+          {getActivityEmoji(activity.type)}
+        </div>
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-lg font-semibold text-foreground">{activity.name}</h3>
+            <Badge variant="secondary">{getActivityBadgeLabel(activity.type)}</Badge>
+          </div>
+          <p className="text-sm text-muted-foreground">{formatDateTime(activity.started_at)}</p>
+          {activity.notes ? (
+            <p className="line-clamp-2 text-sm text-muted-foreground">{activity.notes}</p>
+          ) : null}
+        </div>
+        <Button onClick={onOpen} type="button" variant="ghost">
+          Open
+        </Button>
+      </div>
+      <div className="grid gap-2 text-sm text-muted-foreground sm:grid-cols-2 xl:grid-cols-4">
+        <MetricPill label="Distance" value={formatDistance(activity.distance_meters)} />
+        <MetricPill label="Duration" value={formatDuration(activity.duration_seconds)} />
+        <MetricPill
+          label="TSS"
+          value={activity.derived?.tss != null ? `${Math.round(activity.derived.tss)}` : "-"}
+        />
+        <MetricPill
+          label="Avg power"
+          value={activity.avg_power != null ? `${Math.round(activity.avg_power)} W` : "-"}
+        />
+      </div>
+    </ResourceListCardFrame>
   );
 }
 
 export function RouteListCard({ onOpen, route }: { onOpen: () => void; route: any }) {
   return (
-    <Card className="transition-colors hover:border-primary/30">
-      <CardContent className="space-y-4 p-4">
-        <div className="flex items-start gap-3">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary/10">
-            <MapPin className="h-5 w-5 text-primary" />
-          </div>
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-lg font-semibold text-foreground">{route.name}</h3>
-            </div>
-            <p className="text-sm text-muted-foreground">Saved {formatDate(route.created_at)}</p>
-            {route.description ? (
-              <p className="line-clamp-2 text-sm text-muted-foreground">{route.description}</p>
-            ) : null}
-          </div>
-          <Button onClick={onOpen} type="button" variant="ghost">
-            Open
-          </Button>
+    <ResourceListCardFrame>
+      <div className="flex items-start gap-3">
+        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary/10">
+          <MapPin className="h-5 w-5 text-primary" />
         </div>
-        <div className="grid gap-2 text-sm text-muted-foreground sm:grid-cols-2 xl:grid-cols-4">
-          <MetricPill label="Distance" value={formatDistance(route.total_distance)} />
-          <MetricPill label="Ascent" value={formatElevation(route.total_ascent)} />
-          <MetricPill label="Descent" value={formatElevation(route.total_descent)} />
-          <MetricPill label="Visibility" value={route.is_public ? "Public" : "Private"} />
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-lg font-semibold text-foreground">{route.name}</h3>
+          </div>
+          <p className="text-sm text-muted-foreground">Saved {formatDate(route.created_at)}</p>
+          {route.description ? (
+            <p className="line-clamp-2 text-sm text-muted-foreground">{route.description}</p>
+          ) : null}
         </div>
-      </CardContent>
-    </Card>
+        <Button onClick={onOpen} type="button" variant="ghost">
+          Open
+        </Button>
+      </div>
+      <div className="grid gap-2 text-sm text-muted-foreground sm:grid-cols-2 xl:grid-cols-4">
+        <MetricPill label="Distance" value={formatDistance(route.total_distance)} />
+        <MetricPill label="Ascent" value={formatElevation(route.total_ascent)} />
+        <MetricPill label="Descent" value={formatElevation(route.total_descent)} />
+        <MetricPill label="Visibility" value={route.is_public ? "Public" : "Private"} />
+      </div>
+    </ResourceListCardFrame>
   );
 }
 
 export function ActivityEffortListCard({ effort, onOpen }: { effort: any; onOpen: () => void }) {
   return (
-    <Card className="transition-colors hover:border-primary/30">
-      <CardContent className="space-y-4 p-4">
-        <div className="flex items-start justify-between gap-3">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-lg font-semibold capitalize text-foreground">
-                {effort.activity_category} {effort.effort_type}
-              </h3>
-              <Badge variant="secondary">{formatDate(effort.recorded_at)}</Badge>
-            </div>
-            <p className="text-sm text-muted-foreground">
-              Manual or imported best-effort reference.
-            </p>
+    <ResourceListCardFrame>
+      <div className="flex items-start justify-between gap-3">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-lg font-semibold capitalize text-foreground">
+              {effort.activity_category} {effort.effort_type}
+            </h3>
+            <Badge variant="secondary">{formatDate(effort.recorded_at)}</Badge>
           </div>
-          <Button onClick={onOpen} type="button" variant="ghost">
-            Open
-          </Button>
+          <p className="text-sm text-muted-foreground">Manual or imported best-effort reference.</p>
         </div>
-        <div className="grid gap-2 text-sm text-muted-foreground sm:grid-cols-3">
-          <MetricPill label="Value" value={`${effort.value} ${effort.unit}`} />
-          <MetricPill label="Duration" value={formatDuration(effort.duration_seconds)} />
-          <MetricPill
-            label="Start offset"
-            value={effort.start_offset != null ? formatCompactDuration(effort.start_offset) : "-"}
-          />
-        </div>
-      </CardContent>
-    </Card>
+        <Button onClick={onOpen} type="button" variant="ghost">
+          Open
+        </Button>
+      </div>
+      <div className="grid gap-2 text-sm text-muted-foreground sm:grid-cols-3">
+        <MetricPill label="Value" value={`${effort.value} ${effort.unit}`} />
+        <MetricPill label="Duration" value={formatDuration(effort.duration_seconds)} />
+        <MetricPill
+          label="Start offset"
+          value={effort.start_offset != null ? formatCompactDuration(effort.start_offset) : "-"}
+        />
+      </div>
+    </ResourceListCardFrame>
   );
 }
 
