@@ -1,4 +1,7 @@
+import { resolveAuthCallbackRedirect } from "@repo/auth/callbacks";
 import { createFileRoute } from "@tanstack/react-router";
+
+import { isAllowedMobileDeepLink } from "./-mobile-prefix-policy.server";
 
 const FALLBACK_DELAY_MS = 1500;
 
@@ -9,25 +12,29 @@ const isDeepLink = (value: string) => {
 
 const getSafeFallback = (request: Request, value: string | undefined) => {
   const requestUrl = new URL(request.url);
-
-  if (!value) return new URL("/auth/login", requestUrl.origin).toString();
-  if (value.startsWith("/")) return new URL(value, requestUrl.origin).toString();
-
-  try {
-    const parsed = new URL(value);
-    if (parsed.origin === requestUrl.origin) {
-      return parsed.toString();
-    }
-  } catch {
-    return new URL("/auth/login", requestUrl.origin).toString();
-  }
-
-  return new URL("/auth/login", requestUrl.origin).toString();
+  const path = resolveAuthCallbackRedirect(
+    {
+      intent: "post-sign-in",
+      target: "web",
+      next: value || undefined,
+      fallback: "/auth/login",
+    },
+    {
+      appUrl: requestUrl.origin,
+      loginPath: "/auth/login",
+      // Required by the shared contract; unused for a web fallback.
+      mobileScheme: "gradientpeak",
+      mobileCallbackPath: "callback",
+    },
+  );
+  return new URL(path, requestUrl.origin).toString();
 };
 
 function createTrampolineHtml(nextTarget: string, fallbackTarget: string) {
-  const nextJson = JSON.stringify(nextTarget);
-  const fallbackJson = JSON.stringify(fallbackTarget);
+  // JSON escaping alone does not protect the HTML parser's script boundary.
+  const serialize = (value: string) => JSON.stringify(value).replace(/</g, "\\u003c");
+  const nextJson = serialize(nextTarget);
+  const fallbackJson = serialize(fallbackTarget);
   const fallbackDelay = JSON.stringify(FALLBACK_DELAY_MS);
 
   return `<!DOCTYPE html>
@@ -77,7 +84,7 @@ export const Route = createFileRoute("/auth/open")({
           requestUrl.searchParams.get("fallback") ?? undefined,
         );
 
-        if (!nextTarget || !isDeepLink(nextTarget)) {
+        if (!nextTarget || !isDeepLink(nextTarget) || !isAllowedMobileDeepLink(nextTarget)) {
           return Response.redirect(fallbackTarget, 302);
         }
 

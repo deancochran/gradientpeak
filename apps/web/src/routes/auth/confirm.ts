@@ -2,41 +2,12 @@ import { buildMobileCallbackUrl } from "@repo/auth/callbacks";
 import { createFileRoute } from "@tanstack/react-router";
 
 import { getRequestBaseUrl } from "../../lib/app-url";
+import { isAllowedMobileDeepLink } from "./-mobile-prefix-policy.server";
 
 const DEFAULT_MOBILE_DEEP_LINK = "gradientpeak://sign-in";
 
 function getPublicWebAppUrl(request: Request) {
   return process.env.APP_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? getRequestBaseUrl(request);
-}
-
-function extractSchemePrefix(uri: string) {
-  const match = uri.match(/^([a-z][a-z0-9+.-]*:\/\/)/i);
-  return match?.[1]?.toLowerCase() ?? null;
-}
-
-function getAllowedDeepLinkPrefixes() {
-  const configuredPrefixes = process.env.AUTH_ALLOWED_DEEP_LINK_PREFIXES?.split(",")
-    .map((value) => value.trim().toLowerCase())
-    .filter(Boolean);
-
-  if (configuredPrefixes && configuredPrefixes.length > 0) {
-    return configuredPrefixes;
-  }
-
-  const envPrefixes = [
-    process.env.NEXT_PUBLIC_MOBILE_AUTH_REDIRECT_URI,
-    process.env.NEXT_PUBLIC_MOBILE_AUTH_REDIRECT_FALLBACK,
-    process.env.NEXT_PUBLIC_MOBILE_REDIRECT_URI,
-    process.env.NEXT_PUBLIC_MOBILE_REDIRECT_FALLBACK,
-    process.env.EXPO_PUBLIC_REDIRECT_URL,
-  ]
-    .filter((value): value is string => Boolean(value))
-    .map((value) => extractSchemePrefix(value))
-    .filter((value): value is string => Boolean(value));
-
-  return [
-    ...new Set(["gradientpeak://", "gradientpeak-dev://", "gradientpeak-prev://", ...envPrefixes]),
-  ];
 }
 
 function getDefaultDeepLinkTarget() {
@@ -50,10 +21,7 @@ function getDefaultWebFallback(request: Request) {
 function getSafeRedirectTarget(nextParam: string | null) {
   if (!nextParam) return getDefaultDeepLinkTarget();
 
-  const normalizedValue = nextParam.toLowerCase();
-  const allowedPrefixes = getAllowedDeepLinkPrefixes();
-
-  if (allowedPrefixes.some((prefix) => normalizedValue.startsWith(prefix))) {
+  if (isAllowedMobileDeepLink(nextParam)) {
     return nextParam;
   }
 
@@ -65,12 +33,10 @@ function getSafeFallbackTarget(request: Request, fallbackParam: string | null) {
 
   if (!fallbackParam) return defaultFallback;
 
-  if (fallbackParam.startsWith("/")) {
-    return new URL(fallbackParam, getPublicWebAppUrl(request)).toString();
-  }
-
   try {
-    const parsed = new URL(fallbackParam);
+    const parsed = fallbackParam.startsWith("/")
+      ? new URL(fallbackParam, getPublicWebAppUrl(request))
+      : new URL(fallbackParam);
     const requestOrigin = new URL(getPublicWebAppUrl(request)).origin;
 
     if (parsed.origin === requestOrigin) {
