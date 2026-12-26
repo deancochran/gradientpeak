@@ -43,7 +43,6 @@ const mockMutations = {
   createFromCreationConfig: jest.fn(),
   updateFromCreationConfig: jest.fn(),
 };
-let mockMutationIndex = 0;
 
 const editableTrainingPlan = {
   id: "22222222-2222-4222-8222-222222222222",
@@ -351,10 +350,10 @@ jest.mock("@/lib/api", () => ({
       },
     },
     trainingPlans: {
-      create: {},
-      update: {},
-      createFromCreationConfig: {},
-      updateFromCreationConfig: {},
+      create: { mutationKey: "create" },
+      update: { mutationKey: "update" },
+      createFromCreationConfig: { mutationKey: "createFromCreationConfig" },
+      updateFromCreationConfig: { mutationKey: "updateFromCreationConfig" },
       getCurrentStatus: {
         useQuery: () => ({
           data: { ctl: 41, atl: 50, tsb: -9 },
@@ -409,17 +408,10 @@ jest.mock("@/lib/api", () => ({
 
 jest.mock("@/lib/hooks/useReliableMutation", () => ({
   __esModule: true,
-  useReliableMutation: () => {
-    const keys = [
-      "create",
-      "update",
-      "createFromCreationConfig",
-      "updateFromCreationConfig",
-    ] as const;
-    const key = keys[mockMutationIndex % keys.length];
-    mockMutationIndex += 1;
-    return { isPending: false, mutateAsync: mockMutations[key] };
-  },
+  useReliableMutation: (endpoint: { mutationKey: keyof typeof mockMutations }) => ({
+    isPending: false,
+    mutateAsync: mockMutations[endpoint.mutationKey],
+  }),
 }));
 
 jest.mock("@/lib/hooks/useDebouncedValue", () => ({
@@ -434,7 +426,6 @@ describe("TrainingPlanBuilderScreen", () => {
     activityPlanCardProps.length = 0;
     trainingPathChartProps.length = 0;
     mockPreviewCreationConfigData = undefined;
-    mockMutationIndex = 0;
     for (const mutation of Object.values(mockMutations)) {
       mutation.mockReset();
       mutation.mockResolvedValue({ id: "created-plan" });
@@ -611,7 +602,7 @@ describe("TrainingPlanBuilderScreen", () => {
     expect(mockMutations.createFromCreationConfig).not.toHaveBeenCalled();
   });
 
-  it("hydrates edit mode into the new builder save flow", async () => {
+  it("hydrates edit mode and submits edited metadata through update without creating a plan", async () => {
     renderNative(
       <TrainingPlanBuilderScreen mode="edit" planId="22222222-2222-4222-8222-222222222222" />,
     );
@@ -620,5 +611,35 @@ describe("TrainingPlanBuilderScreen", () => {
       expect(screen.getByText("Save")).toBeTruthy();
       expect(screen.getByText("Existing builder plan")).toBeTruthy();
     });
+
+    fireEvent.press(screen.getByText("Existing builder plan"));
+    fireEvent.changeText(
+      screen.getByPlaceholderText("Base builder, race prep, return to training..."),
+      "Revised builder plan",
+    );
+    fireEvent.press(screen.getByTestId("training-plan-builder-sheet-close"));
+    fireEvent.press(screen.getByText("Save"));
+
+    await waitFor(() => {
+      expect(mockMutations.update).toHaveBeenCalledTimes(1);
+    });
+    expect(mockMutations.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: editableTrainingPlan.id,
+        name: "Revised builder plan",
+        description: editableTrainingPlan.description,
+        structure: expect.objectContaining({
+          sessions: [
+            expect.objectContaining({
+              activity_plan_id: activityPlan.id,
+              offset_days: 0,
+            }),
+          ],
+        }),
+      }),
+    );
+    expect(mockMutations.create).not.toHaveBeenCalled();
+    expect(mockMutations.createFromCreationConfig).not.toHaveBeenCalled();
+    expect(mockMutations.updateFromCreationConfig).not.toHaveBeenCalled();
   });
 });

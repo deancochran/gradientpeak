@@ -146,4 +146,51 @@ describe("activity submission queue runner", () => {
       fileType: "fit",
     });
   });
+
+  it("retries a mock-persisted upload failure without creating a second activity", async () => {
+    const failingDeps = createDeps({
+      uploadToSignedUrl: vi.fn(async () => ({ success: false, error: "network down" })),
+    });
+
+    await runActivitySubmissionQueueJob(baseJob, failingDeps);
+
+    expect(failingDeps.createFromRecordingSummary).toHaveBeenCalledTimes(1);
+    expect(failingDeps.markUploadedAndProcess).not.toHaveBeenCalled();
+    expect(persistedJobs).toHaveLength(1);
+    const checkpoint = persistedJobs[0];
+    if (!checkpoint) {
+      throw new Error("Expected a persisted failed upload checkpoint");
+    }
+    expect(checkpoint).toMatchObject({
+      id: baseJob.id,
+      sessionId: baseJob.sessionId,
+      localActivityFilePath: baseJob.localActivityFilePath,
+      status: "failed",
+      attempts: 1,
+      activityId: "activity-1",
+      ingestionId: "ingestion-1",
+      lastError: "network down",
+    });
+    expect(checkpoint.remoteFilePath).toBeUndefined();
+
+    const retryDeps = createDeps();
+    const result = await runActivitySubmissionQueueJob(checkpoint, retryDeps);
+
+    expect(retryDeps.createFromRecordingSummary).not.toHaveBeenCalled();
+    expect(retryDeps.uploadToSignedUrl).toHaveBeenCalledTimes(1);
+    expect(retryDeps.markUploadedAndProcess).toHaveBeenCalledWith({
+      activityId: "activity-1",
+      ingestionId: "ingestion-1",
+      activityFilePath: "activities/profile-1/uploads/activity.fit",
+      fileType: "fit",
+    });
+    expect(result).toMatchObject({
+      id: baseJob.id,
+      sessionId: baseJob.sessionId,
+      status: "complete",
+      attempts: 1,
+      lastError: null,
+    });
+    expect(persistedJobs).toEqual([result]);
+  });
 });
