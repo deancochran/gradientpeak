@@ -46,14 +46,14 @@ function sanitizeWebPath(candidate: string | undefined, appUrl: string, fallback
     return fallbackPath;
   }
 
-  if (candidate.startsWith("/")) {
-    return candidate;
-  }
-
   try {
     const resolved = new URL(candidate, normalizeAppUrl(appUrl));
-    return resolved.origin === new URL(appUrl).origin
-      ? `${resolved.pathname}${resolved.search}${resolved.hash}`
+    const path = `${resolved.pathname}${resolved.search}${resolved.hash}`;
+    const origin = new URL(appUrl).origin;
+    // Validate both interpretations: stripping the origin can turn a pathname
+    // beginning with // into a network-path reference at the next redirect.
+    return resolved.origin === origin && new URL(path, appUrl).origin === origin
+      ? path
       : fallbackPath;
   } catch {
     return fallbackPath;
@@ -120,6 +120,7 @@ export function buildAuthCallbackUrls(
   payload?: MobileCallbackPayload,
 ): AuthCallbackUrls {
   const normalizedRequest = authCallbackRequestSchema.parse(request);
+  const fallbackPath = sanitizeWebPath(normalizedRequest.fallback, env.appUrl, env.loginPath);
   const callbackUrl = new URL(
     normalizeRelativePath(env.webCallbackPath, "/auth/confirm"),
     env.appUrl,
@@ -127,15 +128,12 @@ export function buildAuthCallbackUrls(
 
   callbackUrl.searchParams.set("intent", normalizedRequest.intent);
   callbackUrl.searchParams.set("target", normalizedRequest.target);
-  callbackUrl.searchParams.set(
-    "fallback",
-    sanitizeWebPath(normalizedRequest.fallback, env.appUrl, env.loginPath),
-  );
+  callbackUrl.searchParams.set("fallback", fallbackPath);
 
   if (normalizedRequest.next) {
     callbackUrl.searchParams.set(
       "next",
-      sanitizeWebPath(normalizedRequest.next, env.appUrl, normalizedRequest.fallback),
+      sanitizeWebPath(normalizedRequest.next, env.appUrl, fallbackPath),
     );
   }
 

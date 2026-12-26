@@ -65,12 +65,10 @@ function getSafeFallbackTarget(request: Request, fallbackParam: string | null) {
 
   if (!fallbackParam) return defaultFallback;
 
-  if (fallbackParam.startsWith("/")) {
-    return new URL(fallbackParam, getPublicWebAppUrl(request)).toString();
-  }
-
   try {
-    const parsed = new URL(fallbackParam);
+    const parsed = fallbackParam.startsWith("/")
+      ? new URL(fallbackParam, getPublicWebAppUrl(request))
+      : new URL(fallbackParam);
     const requestOrigin = new URL(getPublicWebAppUrl(request)).origin;
 
     if (parsed.origin === requestOrigin) {

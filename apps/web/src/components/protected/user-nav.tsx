@@ -12,6 +12,7 @@ import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { Bell, Home, LogOut, MessageSquare, Settings, UserRound, Users } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 
 import { signOutAction } from "../../lib/auth/server-actions";
 import { useAuth } from "../providers/auth-provider";
@@ -39,12 +40,13 @@ export function UserNav() {
     { to: "/settings", label: "Settings", icon: Settings },
   ];
 
-  const handleSignOut = async () => {
+  const handleSignOut = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
     setIsPending(true);
     try {
       await signOut();
-    } catch (error) {
-      console.error("Logout failed:", error);
+    } catch {
+      toast.error("Unable to confirm logout. Open the user menu and try Log out again.");
     } finally {
       setIsPending(false);
     }
