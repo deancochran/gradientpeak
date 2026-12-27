@@ -1,5 +1,6 @@
 import { act } from "@testing-library/react-native";
 import React from "react";
+import { Alert } from "react-native";
 import { createHost as mockCreateHost } from "../../../../test/mock-components";
 import { fireEvent, renderNative, screen, waitFor } from "../../../../test/render-native";
 import GroupEventEditRoute from "../group-event-edit";
@@ -101,6 +102,57 @@ describe("GroupEventEditRoute", () => {
     expect(replaceMock).toHaveBeenCalledWith({
       pathname: "/group-event-detail",
       params: { groupEventId: "occurrence-1" },
+    });
+  });
+
+  it("keeps a failed occurrence edit on screen and returns only after a successful retry", async () => {
+    updateEventOccurrenceMock.mockRejectedValueOnce(new Error("Synthetic save interruption"));
+    renderNative(<GroupEventEditRoute />);
+
+    await act(async () => {
+      fireEvent.press(screen.getByTestId("mock-group-event-form-submit"));
+    });
+
+    expect(Alert.alert).toHaveBeenCalledWith(
+      "Unable to update event",
+      "Synthetic save interruption",
+    );
+    expect(replaceMock).not.toHaveBeenCalled();
+    expect(updateEventMock).not.toHaveBeenCalled();
+    expect(screen.getByTestId("mock-group-event-form-submit")).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.press(screen.getByTestId("mock-group-event-form-submit"));
+    });
+
+    expect(updateEventOccurrenceMock).toHaveBeenCalledTimes(2);
+    expect(updateEventOccurrenceMock.mock.calls[1]).toEqual(
+      updateEventOccurrenceMock.mock.calls[0],
+    );
+    expect(replaceMock).toHaveBeenCalledTimes(1);
+    expect(replaceMock).toHaveBeenCalledWith({
+      pathname: "/group-event-detail",
+      params: { groupEventId: "occurrence-1" },
+    });
+  });
+
+  it("updates a one-off event without creating an occurrence override", async () => {
+    detailEvent = { ...detailEvent, id: "event-1", is_recurring_occurrence: false };
+    renderNative(<GroupEventEditRoute />);
+
+    await act(async () => {
+      fireEvent.press(screen.getByTestId("mock-group-event-form-submit"));
+    });
+
+    expect(updateEventMock).toHaveBeenCalledWith({
+      groupEventId: "event-1",
+      title: "Occurrence override",
+      startsAt: "2026-05-28T12:00:00.000Z",
+    });
+    expect(updateEventOccurrenceMock).not.toHaveBeenCalled();
+    expect(replaceMock).toHaveBeenCalledWith({
+      pathname: "/group-event-detail",
+      params: { groupEventId: "event-1" },
     });
   });
 });
