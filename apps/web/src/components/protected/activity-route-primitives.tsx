@@ -213,7 +213,12 @@ export function ActivityListCard({ activity, onOpen }: { activity: any; onOpen: 
           </Button>
         </div>
         <div className="grid gap-2 text-sm text-muted-foreground sm:grid-cols-2 xl:grid-cols-4">
-          <MetricPill label="Distance" value={formatDistance(activity.distance_meters)} />
+          <MetricPill
+            label="Distance"
+            value={
+              activity.distance_meters == null ? "-" : formatDistance(activity.distance_meters)
+            }
+          />
           <MetricPill label="Duration" value={formatDuration(activity.duration_seconds)} />
           <MetricPill
             label="TSS"
@@ -251,7 +256,10 @@ export function RouteListCard({ onOpen, route }: { onOpen: () => void; route: an
           </Button>
         </div>
         <div className="grid gap-2 text-sm text-muted-foreground sm:grid-cols-2 xl:grid-cols-4">
-          <MetricPill label="Distance" value={formatDistance(route.total_distance)} />
+          <MetricPill
+            label="Distance"
+            value={route.total_distance == null ? "-" : formatDistance(route.total_distance)}
+          />
           <MetricPill label="Ascent" value={formatElevation(route.total_ascent)} />
           <MetricPill label="Descent" value={formatElevation(route.total_descent)} />
           <MetricPill label="Visibility" value={route.is_public ? "Public" : "Private"} />
